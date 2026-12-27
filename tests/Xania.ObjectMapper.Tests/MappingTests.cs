@@ -213,7 +213,7 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
-        public void CycleCreatesNewObjectsAndLeavesBackReferenceNull()
+        public void CycleCreatesNewObjectsAndReusesMappedParent()
         {
             var parent = new Person { Child = new Person() };
             parent.Child.Parent = parent;
@@ -224,7 +224,7 @@ namespace Xania.ObjectMapper.Tests
             Assert.AreNotSame(parent, result);
             Assert.AreNotSame(parent.Child, result.Child);
             Assert.AreNotSame(result, result.Child);
-            Assert.IsNull(result.Child.Parent);
+            Assert.AreSame(result, result.Child.Parent);
         }
 
         class Destination
