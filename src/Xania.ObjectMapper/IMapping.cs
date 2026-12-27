@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections;
 using System.Collections.Generic;
 
 namespace Xania.ObjectMapper
@@ -21,7 +20,7 @@ namespace Xania.ObjectMapper
         public Map<TValue> Add(string key, IOption<TValue> option)
         {
             if (option.IsSome)
-                _values[key] = option.Value;
+                _values[key] = option.Value!;
             return this;
         }
 
@@ -41,7 +40,7 @@ namespace Xania.ObjectMapper
         public Map<TKey, TValue> Add(TKey key, IOption<TValue> option)
         {
             if (option.IsSome)
-                _values[key] = option.Value;
+                _values[key] = option.Value!;
             return this;
         }
 

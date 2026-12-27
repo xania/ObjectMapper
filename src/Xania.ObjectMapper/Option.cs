@@ -8,7 +8,7 @@ namespace Xania.ObjectMapper
     {
         public static IOption<T> Some<T>(this T element)
         {
-            var elementType = element.GetType();
+            var elementType = element!.GetType();
             if (elementType.IsGenericType && elementType.GetGenericTypeDefinition() == typeof(Option<>))
                 throw new InvalidOperationException();
 
@@ -34,7 +34,7 @@ namespace Xania.ObjectMapper
             foreach (var o in options)
             {
                 if (o.IsSome)
-                    list.Add(o.Value);
+                    list.Add(o.Value!);
                 else
                     return Option<T[]>.None();
             }
@@ -45,14 +45,14 @@ namespace Xania.ObjectMapper
     public interface IOption<out TValue> : IEnumerable<TValue>
     {
         bool IsSome { get; }
-        TValue Value { get; }
+        TValue? Value { get; }
     }
 
     public class Option<TValue> : IOption<TValue>
     {
-        public TValue Value { get; }
+        public TValue? Value { get; }
 
-        private Option(TValue value, bool isSome)
+        private Option(TValue? value, bool isSome)
         {
             Value = value;
             IsSome = isSome;
@@ -71,7 +71,7 @@ namespace Xania.ObjectMapper
         public IEnumerator<TValue> GetEnumerator()
         {
             if (IsSome)
-                yield return Value;
+                yield return Value!;
         }
 
         IEnumerator IEnumerable.GetEnumerator()
