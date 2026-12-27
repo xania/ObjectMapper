@@ -22,6 +22,21 @@ All 20 baseline tests and both [Json.NET comparison](tests/JsonNetCompatibility.
 cases should pass on `net472` and `net10.0`. The
 [legacy baseline](tests/MappingBaseline.md) documents the original circular-reference failure.
 
+## Verify the NuGet package
+
+On Windows with the .NET Framework 4.7.2 targeting pack and the SDK above,
+run this from the repository root in PowerShell.
+
+```powershell
+.\tests\Test-Package.ps1
+```
+
+The script packs Release, checks the manifest and [package readme](src/Xania.ObjectMapper/README.md),
+then builds and runs the mapping example on each runtime. Each run creates a
+local feed under `artifacts/package-test` and uses separate, empty package
+folders for the two consumers. It verifies the package and DLL hashes.
+Nothing is published and no publishing credentials are needed.
+
 ## Code quality and nullability
 
 Both projects use C# 14 and the .NET 10 analyzer baseline. The build treats
