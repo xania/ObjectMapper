@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using FluentAssertions;
 using NUnit.Framework;
 
 namespace Xania.ObjectMapper.Tests
@@ -12,7 +11,7 @@ namespace Xania.ObjectMapper.Tests
         public void MapStringToInt()
         {
             var str = "123";
-            str.MapTo<int>().Should().Be(123);
+            Assert.That(str.MapTo<int>(), Is.EqualTo(123));
         }
 
         [Test]
@@ -20,7 +19,7 @@ namespace Xania.ObjectMapper.Tests
         {
             var now = DateTime.Now;
             var str = now.ToString("O");
-            str.MapTo<DateTime>().Should().Be(now);
+            Assert.That(str.MapTo<DateTime>(), Is.EqualTo(now));
         }
 
         [Test]
@@ -28,29 +27,29 @@ namespace Xania.ObjectMapper.Tests
         {
             var now = DateTimeOffset.Now;
             var str = now.ToString("O");
-            str.MapTo<DateTimeOffset>().Should().Be(now);
+            Assert.That(str.MapTo<DateTimeOffset>(), Is.EqualTo(now));
         }
 
         [Test]
         public void MapToPrimitive()
         {
-            1.MapTo<float>().Should().Be(1f);
-            "1".MapTo<decimal>().Should().Be(1m);
-            1m.MapTo<double>().Should().Be(1d);
-            1.MapTo<sbyte>().Should().Be(1);
-            1.MapTo<byte>().Should().Be(1);
-            1.MapTo<long>().Should().Be(1L);
+            Assert.That(1.MapTo<float>(), Is.EqualTo(1f));
+            Assert.That("1".MapTo<decimal>(), Is.EqualTo(1m));
+            Assert.That(1m.MapTo<double>(), Is.EqualTo(1d));
+            Assert.That(1.MapTo<sbyte>(), Is.EqualTo(1));
+            Assert.That(1.MapTo<byte>(), Is.EqualTo(1));
+            Assert.That(1.MapTo<long>(), Is.EqualTo(1L));
         }
 
         [Test]
         public void MapToNullable()
         {
             int? nill = null;
-            nill.MapTo<int?>().Should().BeNull();
-            1.MapTo<float?>().Should().Be(1f);
+            Assert.That(nill.MapTo<int?>(), Is.Null);
+            Assert.That(1.MapTo<float?>(), Is.EqualTo(1f));
 
             DateTime? now = DateTime.Now;
-            now.MapTo<DateTime?>().Should().Be(now);
+            Assert.That(now.MapTo<DateTime?>(), Is.EqualTo(now));
         }
 
         [Test]
@@ -63,9 +62,9 @@ namespace Xania.ObjectMapper.Tests
                 {"parent", new { firstName = "MFadel" }}
             };
             var person = dict.MapTo<Person>();
-            person.FirstName.Should().Be("Ibrahim");
-            person.LastName.Should().Be("ben Salah");
-            person.Parent.FirstName.Should().Be("MFadel");
+            Assert.That(person.FirstName, Is.EqualTo("Ibrahim"));
+            Assert.That(person.LastName, Is.EqualTo("ben Salah"));
+            Assert.That(person.Parent.FirstName, Is.EqualTo("MFadel"));
         }
 
         [Test]
@@ -81,9 +80,9 @@ namespace Xania.ObjectMapper.Tests
                 }
             };
             var person = obj.MapTo<Person>();
-            person.FirstName.Should().Be(obj.firstName);
-            person.LastName.Should().Be(obj.lastName);
-            person.Parent.FirstName.Should().Be(obj.Parent.firstName);
+            Assert.That(person.FirstName, Is.EqualTo(obj.firstName));
+            Assert.That(person.LastName, Is.EqualTo(obj.lastName));
+            Assert.That(person.Parent.FirstName, Is.EqualTo(obj.Parent.firstName));
         }
 
         [Test]
@@ -100,9 +99,9 @@ namespace Xania.ObjectMapper.Tests
             var person = mapper.MapTo<Person>(g);
 
             // assert
-            person.FirstName.Should().Be("Ibrahim");
-            person.LastName.Should().Be("ben Salah");
-            person.Parent.FirstName.Should().Be("MFadel");
+            Assert.That(person.FirstName, Is.EqualTo("Ibrahim"));
+            Assert.That(person.LastName, Is.EqualTo("ben Salah"));
+            Assert.That(person.Parent.FirstName, Is.EqualTo("MFadel"));
         }
 
         [Test]
@@ -117,7 +116,7 @@ namespace Xania.ObjectMapper.Tests
             var mapper = new Mapper(new PersonConstract());
             var person = mapper.MapTo<Person>(obj);
 
-            person.FirstName.Should().Be("Ibrahim 123");
+            Assert.That(person.FirstName, Is.EqualTo("Ibrahim 123"));
         }
 
         [Test]
@@ -129,7 +128,7 @@ namespace Xania.ObjectMapper.Tests
                 names = new[] { "1", "2", "3"}
             };
             var contact = obj.MapTo<Contact>();
-            contact.Numbers.ShouldAllBeEquivalentTo(obj.numbers);
+            Assert.That(contact.Numbers, Is.EquivalentTo(obj.numbers));
         }
 
         [Test]
@@ -140,7 +139,7 @@ namespace Xania.ObjectMapper.Tests
                 items = new[] { 1, 2, 3 },
             };
             var container = obj.MapTo<Container>();
-            container.Items.ShouldAllBeEquivalentTo(obj.items);
+            Assert.That(container.Items, Is.EquivalentTo(obj.items));
         }
 
         [Test]
@@ -158,7 +157,7 @@ namespace Xania.ObjectMapper.Tests
             mFaddal.Child = ibrahim;
 
             var result = mFaddal.MapTo<Person>();
-            result.Should().Be(result.Child.Parent);
+            Assert.That(result.Child.Parent, Is.SameAs(result));
         }
 
     }
@@ -169,47 +168,50 @@ namespace Xania.ObjectMapper.Tests
         public void NullSourceMapsToNullForReferenceType()
         {
             object source = null;
-            source.MapTo<Person>().Should().BeNull();
+            Assert.That(source.MapTo<Person>(), Is.Null);
         }
 
         [Test]
         public void NullSourceThrowsForNonNullableInt()
         {
             object source = null;
-            Assert.Throws<NullReferenceException>(() => source.MapTo<int>());
+            Action map = () => source.MapTo<int>();
+            Assert.Throws<NullReferenceException>(map);
         }
 
         [Test]
         public void NullMemberLeavesInitializedValueInPlace()
         {
             var result = new { Name = (string)null }.MapTo<Destination>();
-            result.Name.Should().Be("initial");
+            Assert.That(result.Name, Is.EqualTo("initial"));
         }
 
         [Test]
         public void MissingMemberKeepsDefaultAndUnknownMemberIsIgnored()
         {
             var result = new { Unknown = "unused" }.MapTo<Destination>();
-            result.Name.Should().Be("initial");
+            Assert.That(result.Name, Is.EqualTo("initial"));
         }
 
         [Test]
         public void InvalidIntegerTextThrowsFormatException()
         {
-            Assert.Throws<FormatException>(() => "invalid".MapTo<int>());
+            Action map = () => "invalid".MapTo<int>();
+            Assert.Throws<FormatException>(map);
         }
 
         [Test]
         public void OutOfRangeByteThrowsOverflowException()
         {
-            Assert.Throws<OverflowException>(() => 256.MapTo<byte>());
+            Action map = () => 256.MapTo<byte>();
+            Assert.Throws<OverflowException>(map);
         }
 
         [Test]
         public void ReadOnlyCollectionAppendsConvertedItemsInOrderAndSkipsNulls()
         {
             var result = new { Items = new[] { "2", null, "1", "2" } }.MapTo<Destination>();
-            CollectionAssert.AreEqual(new[] { 0, 2, 1, 2 }, result.Items);
+            Assert.That(result.Items, Is.EqualTo(new[] { 0, 2, 1, 2 }));
         }
 
         [Test]
@@ -220,11 +222,11 @@ namespace Xania.ObjectMapper.Tests
 
             var result = parent.MapTo<Person>();
 
-            Assert.IsNotNull(result.Child);
-            Assert.AreNotSame(parent, result);
-            Assert.AreNotSame(parent.Child, result.Child);
-            Assert.AreNotSame(result, result.Child);
-            Assert.AreSame(result, result.Child.Parent);
+            Assert.That(result.Child, Is.Not.Null);
+            Assert.That(result, Is.Not.SameAs(parent));
+            Assert.That(result.Child, Is.Not.SameAs(parent.Child));
+            Assert.That(result.Child, Is.Not.SameAs(result));
+            Assert.That(result.Child.Parent, Is.SameAs(result));
         }
 
         class Destination
