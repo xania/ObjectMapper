@@ -163,6 +163,77 @@ namespace Xania.ObjectMapper.Tests
 
     }
 
+    public class MappingCharacterizationTests
+    {
+        [Test]
+        public void NullSourceMapsToNullForReferenceType()
+        {
+            object source = null;
+            source.MapTo<Person>().Should().BeNull();
+        }
+
+        [Test]
+        public void NullSourceThrowsForNonNullableInt()
+        {
+            object source = null;
+            Assert.Throws<NullReferenceException>(() => source.MapTo<int>());
+        }
+
+        [Test]
+        public void NullMemberLeavesInitializedValueInPlace()
+        {
+            var result = new { Name = (string)null }.MapTo<Destination>();
+            result.Name.Should().Be("initial");
+        }
+
+        [Test]
+        public void MissingMemberKeepsDefaultAndUnknownMemberIsIgnored()
+        {
+            var result = new { Unknown = "unused" }.MapTo<Destination>();
+            result.Name.Should().Be("initial");
+        }
+
+        [Test]
+        public void InvalidIntegerTextThrowsFormatException()
+        {
+            Assert.Throws<FormatException>(() => "invalid".MapTo<int>());
+        }
+
+        [Test]
+        public void OutOfRangeByteThrowsOverflowException()
+        {
+            Assert.Throws<OverflowException>(() => 256.MapTo<byte>());
+        }
+
+        [Test]
+        public void ReadOnlyCollectionAppendsConvertedItemsInOrderAndSkipsNulls()
+        {
+            var result = new { Items = new[] { "2", null, "1", "2" } }.MapTo<Destination>();
+            CollectionAssert.AreEqual(new[] { 0, 2, 1, 2 }, result.Items);
+        }
+
+        [Test]
+        public void CycleCreatesNewObjectsAndLeavesBackReferenceNull()
+        {
+            var parent = new Person { Child = new Person() };
+            parent.Child.Parent = parent;
+
+            var result = parent.MapTo<Person>();
+
+            Assert.IsNotNull(result.Child);
+            Assert.AreNotSame(parent, result);
+            Assert.AreNotSame(parent.Child, result.Child);
+            Assert.AreNotSame(result, result.Child);
+            Assert.IsNull(result.Child.Parent);
+        }
+
+        class Destination
+        {
+            public string Name { get; set; } = "initial";
+            public ICollection<int> Items { get; } = new List<int> { 0 };
+        }
+    }
+
     class GraphSON
     {
         public IDictionary<string, object> Properties { get; } = new Dictionary<string, object>(StringComparer.InvariantCultureIgnoreCase);
