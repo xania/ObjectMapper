@@ -20,3 +20,18 @@ dotnet test Xania.ObjectMapper.sln -c Release --no-build
 Both `net472` and `net10.0` reproduce the [legacy baseline](tests/MappingBaseline.md).
 Each run passes 19 tests and fails only `MappingTests.CircularTest` (issue #13).
 The test command returns a nonzero exit code while that defect remains.
+
+## Verify the NuGet package
+
+On Windows with the .NET Framework 4.7.2 targeting pack and the SDK above,
+run this from the repository root in PowerShell.
+
+```powershell
+.\tests\Test-Package.ps1
+```
+
+The script packs Release, checks the manifest and [package readme](src/Xania.ObjectMapper/README.md),
+then builds and runs the mapping example on each runtime. Each run creates a
+local feed under `artifacts/package-test` and uses separate, empty package
+folders for the two consumers. It verifies the package and DLL hashes.
+Nothing is published and no publishing credentials are needed.
