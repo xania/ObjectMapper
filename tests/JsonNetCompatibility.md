@@ -23,11 +23,12 @@ during [triage][23]. The follow-ups below assess behavior only.
 
 ## Paired comparison
 
-[ConversionTests][pair] defines one NUnit test inherited by two fixtures.
-JsonNetConversionTests serializes the source string before deserializing it
-as an integer, so the JSON input is a quoted string. ObjectMapperConversionTests
-passes the original string directly to MapTo. Both use the same expected
-integer. Add common conversion cases to the base fixture. Run the
+[ConversionTests][pair] defines shared NUnit tests inherited by two fixtures.
+JsonNetConversionTests serializes each source before deserializing it
+as the target type, so a source string remains quoted in JSON.
+ObjectMapperConversionTests passes the original source directly to MapTo.
+[ConstructionTests][construction] compares configured paths and records
+divergent outcomes explicitly. Run the
 [full suite](../README.md#build-and-test) and check both fixture results on
 each target. Only the [test project](Xania.ObjectMapper.Tests/Xania.ObjectMapper.Tests.csproj)
 references Newtonsoft.Json, [pinned to 13.0.4](../Directory.Packages.props).
@@ -41,10 +42,12 @@ references Newtonsoft.Json, [pinned to 13.0.4](../Directory.Packages.props).
 | JN01_03 | Parse enum name `Friday` and a canonical GUID into the corresponding typed values. | — | Detects unintended string retention. | [Guide][guide] | [#17][17] |
 | JN01_04 | With fr-FR and format `dd/MM/yyyy`, parse `03/04/2026` as 3 April and format it back identically. | — | Makes date order explicit. | [Settings][settings] | [#17][17] |
 | JN02_01 | For a nullable integer initialized to 7, omission preserves 7 and explicit null clears it. Reject omission of a required member. | — | Separates defaults, nullability and validation. | [Mapper defaults][defaults], [attributes][attrs] | [#17][17] |
-| JN03_01 | Map both an object and a dictionary with firstName Ada to FirstName Ada. | — | Checks equivalent member binding across source shapes. | [Mapper inputs][inputs], [guide][guide] | [#18][18] |
+| JN03_01 | Map both an object and a dictionary with firstName Ada to FirstName Ada. | Supported | Checks equivalent member binding across source shapes. | [Paired inputs][pair], [mapper baseline][inputs] | — |
 | JN03_02 | Round-trip a named object and an array of two such objects through JSON. Preserve names and order. | — | Checks both adapter directions. | [Guide][guide] | [#22][22] |
-| JN04_01 | Bind text `"7"` to an immutable record's int constructor argument. With an explicit constructor choice, use it over the inferred one and retain the declared optional label when omitted. | — | Checks typed construction without setters. | [Attributes][attrs], [construction brief][18] | [#18][18] |
-| JN05_01 | Under camel case, bind a public field and an explicitly included private member with a custom name. Leave an ignored property untouched and expose the result via a read-only getter. | — | Tests visibility and explicit naming precedence. | [Attributes][attrs], [resolver][resolver] | [#18][18] |
+| JN04_01 | Bind text `"7"` to an immutable record's int constructor argument. Prefer the explicit constructor and retain the optional label `standard` when omitted. | Partially supported | Separates constructor selection from missing argument handling. | [Ticket cases][construction] agree on 7 and `priority` when supplied. Omission yields no mapped object. See audit notes below. | [#13][13], [#23][23] |
+| JN04_02 | Infer the sole public constructor of a getter-only class from object and dictionary inputs. Bind label `seven` and text id `"7"` to (int 7, string seven). | Supported | Reversed input order checks binding by name and typed conversion. | [Paired immutable class][pair] | — |
+| JN04_03 | With empty and int constructors available, select the empty one and set Id to 7. | Supported | The constructor marker distinguishes two paths yielding the same Id. | [Paired overloads][pair] | — |
+| JN05_01 | Under camel case, set FirstName, a public field, a renamed public property and an explicitly named private property. Preserve ignored and unmarked private values. Read the private values through Summary. | Partially supported | Distinguishes case matching, visibility, aliases and exclusions. | [Profile comparison][construction] agrees on FirstName and the hidden value. See audit notes below. | [#23][23] |
 | JN06_01 | Map nested arrays of `["2","1"]` into dictionary values typed as IList of int. Preserve the key and order `[2,1]`. | — | Tests nested element conversion and interface construction. | [Guide][guide] | [#19][19] |
 | JN06_02 | Populate a getter-only list containing 0 with `[2,1,2]`. Reuse it and obtain `[0,2,1,2]`. | — | Detects replacement and duplicate loss. | [Mapper append][append], [settings][settings] | [#19][19] |
 | JN07_01 | For interface and abstract targets, map approved discriminator dog to Dog and reject unknown discriminators. | — | Limits construction to explicitly selected subtypes. | [Subtype policy][21], [converter][converter] | [#21][21] |
@@ -54,11 +57,35 @@ references Newtonsoft.Json, [pinned to 13.0.4](../Directory.Packages.props).
 | JN11_01 | Map a root with two links to one child and a back-reference. Both links must point to the same mapped child and its parent must be the mapped root. | — | Requires identity within one operation. Configure reference preservation on the JSON side. | [Mapper cycle][cycle], [identity policy][3] | [#21][21] |
 | JN11_02 | Under an explicit ignore-loop policy, omit the back-edge and keep the child. | — | Separates loop handling from identity preservation. | [Settings][settings] | [#21][21] |
 | JN12_01 | Capture unknown key extra in extension data and write it back. Omit a conditionally excluded field and invoke the post-read callback once. | — | Checks data retention and callback timing. | [Attributes][attrs], [resolver][resolver] | [#22][22] |
-| JN13_01 | Populate an existing person with a new first name. Keep the instance and omitted last name. For new objects only, invoke a configured factory once. | — | Distinguishes update from construction. | [Settings][settings], [converter][converter] | [#19][19], [#18][18] |
+| JN13_01 | For a new product with no public constructor, invoke a configured factory once and set Id to int 7 from text. | Supported | Counts calls separately from checking the typed result. | [DefaultCreator and GenericMapping][construction] each call the factory once. Existing instances are tracked in JN13_03. | [API review][12] |
 | JN13_02 | Reject invalid integer text in child.age and identify the failing member in the diagnostic. | — | Makes nested validation failures actionable. | [Settings][settings], [mapper failures][errors] | [#23][23] |
+| JN13_03 | Populate an existing person with a new first name. Keep the instance and omitted last name. Never invoke the configured factory. | — | Completes the update half of JN13_01 independently of new object creation. | [Settings][settings], [converter][converter] | [#19][19] |
 | JN14_01 | Stream an array containing a string with a quote. Write valid escaping and read the original string back in order. | Adapter-specific | Token reading, escaping and writing belong to the JSON adapter. | [Guide][guide], [transport brief][22] | [#22][22] |
 
-[pair]: Xania.ObjectMapper.Tests/ConversionTests.cs#L11
+## Construction audit notes
+
+[Assessment #18][18] found the following gaps for [final triage][23].
+
+- **JN04_01** — With the default mapper, the empty constructor wins and
+  assigning the getter-only Id throws `InvalidOperationException` ("read only").
+  Registering an explicit `ObjectMapping` with the typed constructor matches
+  `JsonConstructor` when both arguments are supplied. Without label, Json.NET
+  defaults to null. The test uses `DefaultValue("standard")` with
+  `DefaultValueHandling.Populate` to obtain the declared default.
+  ObjectMapper returns null for the whole record. Review absent arguments
+  alongside [#13][13] and the extension points alongside [#12][12].
+- **JN05_01** — The [camel-case strategy][resolver] preserves explicit names.
+  Json.NET sets PublicField to `field`, maps `display_name` to `Ada L.`,
+  and maps `Alias_ID` to the private Code, producing `custom/secret`.
+  ObjectMapper matches firstName case-insensitively but leaves the field
+  and both aliases at `initial`, producing `initial/secret`. It writes
+  `overwrite` to Ignored where Json.NET keeps `initial`. Track field binding,
+  private opt-in, naming policies and exclusions as generic mapper capabilities.
+
+[pair]: Xania.ObjectMapper.Tests/ConversionTests.cs
+[construction]: Xania.ObjectMapper.Tests/ConstructionTests.cs
+[12]: https://github.com/xania/ObjectMapper/issues/12
+[13]: https://github.com/xania/ObjectMapper/issues/13
 [baseline]: Xania.ObjectMapper.Tests/MappingTests.cs
 [errors]: Xania.ObjectMapper.Tests/MappingTests.cs#L197-L208
 [defaults]: Xania.ObjectMapper.Tests/MappingTests.cs#L183-L195
