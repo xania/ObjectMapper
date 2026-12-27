@@ -3,9 +3,9 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio 15
 VisualStudioVersion = 15.0.27130.2020
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Xania.ObjectMapper", "src\Xania.ObjectMapper.csproj", "{27FE5CC3-77E0-4038-AF1C-264C10A7E5BD}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Xania.ObjectMapper", "src\Xania.ObjectMapper\Xania.ObjectMapper.csproj", "{27FE5CC3-77E0-4038-AF1C-264C10A7E5BD}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Xania.ObjectMapper.Tests", "test\Xania.ObjectMapper.Tests\Xania.ObjectMapper.Tests.csproj", "{E3105F79-37B0-49EC-85A6-800DF2DF69C4}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Xania.ObjectMapper.Tests", "tests\Xania.ObjectMapper.Tests\Xania.ObjectMapper.Tests.csproj", "{E3105F79-37B0-49EC-85A6-800DF2DF69C4}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
