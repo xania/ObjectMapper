@@ -1,0 +1,47 @@
+# Legacy mapping baseline
+
+On 2026-12-27 the unmodified solution at `93d4edf` built successfully in Debug.
+The original fixture gave the same results before and after adding the characterization tests.
+
+| Run | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Original MappingTests | 11 | 1 | 0 |
+| MappingCharacterizationTests | 8 | 0 | 0 |
+| Full suite | 19 | 1 | 0 |
+
+## Unexpected behavior
+
+- `MappingTests.CircularTest` is the only failure. It expects the mapped child's parent to be the mapped root. The mapper creates distinct new parent and child objects and leaves `result.Child.Parent` null. The original assertion remains active. The new cycle test records the observed behavior.
+- A null source maps to null for `Person`, but `MapTo<int>()` throws `NullReferenceException`. An explicit null property preserves the destination initializer just like an absent property.
+- Mapping `["2", null, "1", "2"]` into a getter-only integer collection initially containing `0` yields `[0, 2, 1, 2]`. The mapper skips nulls and appends converted values in order, including duplicates.
+
+## Reproduction
+
+Run from the repository root in Windows PowerShell. The baseline used Windows NT 10.0.26300,
+Visual Studio Community MSBuild 18.10.1 for .NET Framework, and CLR 4.0.30319.42000
+(framework release 534296). Both projects target .NET Framework 4.6.1.
+The solution restores NUnit 3.9.0, FluentAssertions 4.19.4 and System.ValueTuple 4.4.0.
+The local targeting pack lacked reference DLLs, so the commands use Microsoft's 4.6.1
+reference package and a separate NUnit console runner under the ignored packages directory.
+
+```powershell
+$msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe'
+& $msbuild Xania.ObjectMapper.sln -t:Restore -p:RestorePackagesConfig=true -p:RestoreSources=https://api.nuget.org/v3/index.json
+
+$feed = 'https://api.nuget.org/v3-flatcontainer'
+$refs = 'microsoft.netframework.referenceassemblies.net461'
+Invoke-WebRequest -UseBasicParsing "$feed/$refs/1.0.3/$refs.1.0.3.nupkg" -OutFile packages\refs.zip
+Expand-Archive packages\refs.zip packages\refs -Force
+Invoke-WebRequest -UseBasicParsing "$feed/nunit.consolerunner/3.17.0/nunit.consolerunner.3.17.0.nupkg" -OutFile packages\runner.zip
+Expand-Archive packages\runner.zip packages\runner -Force
+
+& $msbuild Xania.ObjectMapper.sln "-p:TargetFrameworkRootPath=$PWD\packages\refs\build" -t:Rebuild -p:Configuration=Debug
+$runner = '.\packages\runner\tools\nunit3-console.exe'
+$tests = 'test\Xania.ObjectMapper.Tests\bin\Debug\Xania.ObjectMapper.Tests.dll'
+& $runner $tests --noresult --test=Xania.ObjectMapper.Tests.MappingTests
+& $runner $tests --noresult --test=Xania.ObjectMapper.Tests.MappingCharacterizationTests
+& $runner $tests --noresult --labels=Before
+```
+
+The original and full runs return exit code 1 because of `CircularTest`.
+At the original commit only the first fixture exists.
