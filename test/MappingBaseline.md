@@ -1,7 +1,8 @@
 # Legacy mapping baseline
 
-On 2026-12-27 the unmodified solution at `93d4edf` built successfully in Debug.
-The original fixture gave the same results before and after adding the characterization tests.
+On 2026-12-27 both the unmodified solution exported from `93d4edf` and the saved
+work at `69619bd` built successfully in Debug. The original fixture passed 11 of
+12 tests at both commits. The table shows the three runs at `69619bd`.
 
 | Run | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -10,6 +11,8 @@ The original fixture gave the same results before and after adding the character
 | Full suite | 19 | 1 | 0 |
 
 ## Unexpected behavior
+
+Issue #13 tracks the circular-reference defect. Only this baseline accepts the failure.
 
 - `MappingTests.CircularTest` is the only failure. It expects the mapped child's parent to be the mapped root. The mapper creates distinct new parent and child objects and leaves `result.Child.Parent` null. The original assertion remains active. The new cycle test records the observed behavior.
 - A null source maps to null for `Person`, but `MapTo<int>()` throws `NullReferenceException`. An explicit null property preserves the destination initializer just like an absent property.
