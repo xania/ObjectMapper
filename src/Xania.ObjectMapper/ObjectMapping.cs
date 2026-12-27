@@ -9,7 +9,7 @@ namespace Xania.ObjectMapper
     public class ObjectMapping : IMapping
     {
 
-        public ObjectMapping(IEnumerable<KeyValuePair<string, object>> pairs, Type targetType)
+        public ObjectMapping(IEnumerable<KeyValuePair<string, object?>> pairs, Type targetType)
             : this(pairs, targetType, GetConstructorInfo(targetType))
         {
         }
@@ -25,16 +25,16 @@ namespace Xania.ObjectMapper
             return ctor;
         }
 
-        public ObjectMapping(IEnumerable<KeyValuePair<string, object>> pairs, Type targetType, ConstructorInfo ctor)
+        public ObjectMapping(IEnumerable<KeyValuePair<string, object?>> pairs, Type targetType, ConstructorInfo ctor)
         {
             TargetType = targetType;
             Ctor = ctor;
 
-            var keyValuePairs = pairs as KeyValuePair<string, object>[] ?? pairs.ToArray();
-            var PropertyMappings =
+            var keyValuePairs = pairs as KeyValuePair<string, object?>[] ?? pairs.ToArray();
+            var propertyMappings =
                 from sourceKvp in keyValuePairs
                 from PropertyDescriptor targetProp in TypeDescriptor.GetProperties(targetType)
-                let excludes = ctor.GetParameters().ToLookup(e=> e.Name, StringComparer.InvariantCultureIgnoreCase)
+                let excludes = ctor.GetParameters().ToLookup(e => e.Name, StringComparer.InvariantCultureIgnoreCase)
                 where targetProp.Name.Equals(sourceKvp.Key, StringComparison.InvariantCultureIgnoreCase)
                     && !excludes.Contains(targetProp.Name)
                 select new PropertyDependency
@@ -43,7 +43,7 @@ namespace Xania.ObjectMapper
                     Property = targetProp
                 };
 
-            var ParameterMappings =
+            var parameterMappings =
                 from sourceKvp in keyValuePairs
                 from targetPar in ctor.GetParameters()
                 where targetPar.Name.Equals(sourceKvp.Key, StringComparison.InvariantCultureIgnoreCase)
@@ -54,18 +54,18 @@ namespace Xania.ObjectMapper
                     TargetType = targetPar.ParameterType
                 };
 
-            Dependencies = PropertyMappings.OfType<IDependency>().Concat(ParameterMappings);
+            Dependencies = propertyMappings.OfType<IDependency>().Concat(parameterMappings);
         }
 
         public Type TargetType { get; }
         public ConstructorInfo Ctor { get; }
         public IEnumerable<IDependency> Dependencies { get; }
 
-        public IOption<object> Create(IMap<string, object> values)
+        public IOption<object?> Create(IMap<string, object?> values)
         {
             var parameters = Ctor.GetParameters().Select(p => values[p.Name]).ToArray();
             if (!parameters.IsSome)
-                return Option<object>.None();
+                return Option<object?>.None();
 
             var instance = Ctor.Invoke(parameters.Value);
             foreach (var p in Dependencies.OfType<PropertyDependency>())
@@ -79,16 +79,16 @@ namespace Xania.ObjectMapper
         }
     }
 
-    public class MappableDictionary: IMappable
+    public class MappableDictionary : IMappable
     {
-        private readonly IEnumerable<KeyValuePair<string, object>> _values;
+        private readonly IEnumerable<KeyValuePair<string, object?>> _values;
 
-        public MappableDictionary(IEnumerable<KeyValuePair<string, object>> values)
+        public MappableDictionary(IEnumerable<KeyValuePair<string, object?>> values)
         {
             _values = values;
         }
 
-        public MappableDictionary(IDictionary<string, object> values)
+        public MappableDictionary(IDictionary<string, object?> values)
         {
             _values = values;
         }
@@ -101,10 +101,10 @@ namespace Xania.ObjectMapper
 
     public class GenericDependency : IDependency
     {
-        public string Name { get; set;  }
-        public object Value { get; set; }
-        public Type TargetType { get; set; }
-        public object Item1 => Value;
+        public string Name { get; set; } = null!;
+        public object? Value { get; set; }
+        public Type TargetType { get; set; } = null!;
+        public object? Item1 => Value;
         public Type Item2 => TargetType;
     }
 
@@ -113,16 +113,16 @@ namespace Xania.ObjectMapper
     /// </summary>
     public class TerminalMapping : IMapping
     {
-        public TerminalMapping(Object instance)
+        public TerminalMapping(object? instance)
         {
             Instance = instance;
         }
 
-        public object Instance { get; }
+        public object? Instance { get; }
 
         public IEnumerable<IDependency> Dependencies { get; } = Enumerable.Empty<IDependency>();
 
-        public IOption<object> Create(IMap<string, object> values)
+        public IOption<object?> Create(IMap<string, object?> values)
         {
             return Instance.Some();
         }
@@ -130,15 +130,15 @@ namespace Xania.ObjectMapper
 
     public class GenericMapping : IMapping
     {
-        public GenericMapping(Func<IMap<string, object>, IOption<object>> createFunc, IEnumerable<IDependency> dependencyMappings)
+        public GenericMapping(Func<IMap<string, object?>, IOption<object?>> createFunc, IEnumerable<IDependency> dependencyMappings)
         {
             Dependencies = dependencyMappings;
             CreateFunc = createFunc;
         }
         public IEnumerable<IDependency> Dependencies { get; }
-        public Func<IMap<string, object>, IOption<object>> CreateFunc { get; }
+        public Func<IMap<string, object?>, IOption<object?>> CreateFunc { get; }
 
-        public IOption<object> Create(IMap<string, object> values)
+        public IOption<object?> Create(IMap<string, object?> values)
         {
             return CreateFunc(values);
         }
@@ -152,7 +152,7 @@ namespace Xania.ObjectMapper
     public interface IMapping
     {
         IEnumerable<IDependency> Dependencies { get; }
-        IOption<object> Create(IMap<string, object> values);
+        IOption<object?> Create(IMap<string, object?> values);
     }
 
     public interface IMappable

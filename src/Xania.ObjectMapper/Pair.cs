@@ -8,7 +8,7 @@
         }
     }
 
-    public class Pair<T1, T2>: IPair<T1, T2>
+    public class Pair<T1, T2> : IPair<T1, T2>
     {
         public Pair(T1 item1, T2 item2)
         {
@@ -24,7 +24,7 @@
             return Item1?.GetHashCode() ?? 0 + Item2?.GetHashCode() ?? 0;
         }
 
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (obj is IPair<T1, T2> other)
                 return Equals(other);

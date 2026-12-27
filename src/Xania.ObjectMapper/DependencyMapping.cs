@@ -7,13 +7,13 @@ namespace Xania.ObjectMapper
 {
     public class PropertyDependency : IDependency
     {
-        public object Value { get; set; }
-        public PropertyDescriptor Property { get; set; }
+        public object? Value { get; set; }
+        public PropertyDescriptor Property { get; set; } = null!;
 
         public string Name => Property.Name;
         public Type TargetType => Property.PropertyType;
 
-        public void SetValue(object instance, object value)
+        public void SetValue(object? instance, object? value)
         {
             if (Property.IsReadOnly)
             {
@@ -27,14 +27,14 @@ namespace Xania.ObjectMapper
                             from m in TargetType.GetMethods()
                             let parameters = m.GetParameters()
                                 .SingleOrDefault(p => p.ParameterType.IsAssignableFrom(elementType))
-                                where parameters != null && 
-                                      m.Name.Equals("Add", StringComparison.CurrentCultureIgnoreCase)
-                                select m
+                            where parameters != null &&
+                                  m.Name.Equals("Add", StringComparison.CurrentCultureIgnoreCase)
+                            select m
                             ;
                         var addMethod = addMethods.SingleOrDefault();
                         if (addMethod != null)
                         {
-                            addMethod.Invoke(collection, new[] {element});
+                            addMethod.Invoke(collection, new[] { element });
                         }
                     }
                 }
@@ -47,7 +47,7 @@ namespace Xania.ObjectMapper
             }
         }
 
-        public object Item1 => Value;
+        public object? Item1 => Value;
         public Type Item2 => TargetType;
     }
 }

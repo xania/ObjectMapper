@@ -8,7 +8,7 @@ namespace Xania.ObjectMapper
 {
     public class Mapper
     {
-        public Map<IPair<object, Type>, object> Cache { get; } = new Map<IPair<object, Type>, object>();
+        public Map<IPair<object?, Type>, object?> Cache { get; } = new Map<IPair<object?, Type>, object?>();
 
         public IMappingResolver[] CustomMappingResolvers { get; }
 
@@ -33,19 +33,19 @@ namespace Xania.ObjectMapper
 
         abstract class MapResult
         {
-            protected MapResult(IPair<object, Type> key)
+            protected MapResult(IPair<object?, Type> key)
             {
                 Key = key;
             }
 
-            public IPair<object, Type> Key { get; }
+            public IPair<object?, Type> Key { get; }
         }
 
         private class AnyMapResult2 : MapResult
         {
             private IEnumerator<IMapping> Mappings { get; }
 
-            public AnyMapResult2(IPair<object, Type> key, IEnumerable<IMapping> mappings)
+            public AnyMapResult2(IPair<object?, Type> key, IEnumerable<IMapping> mappings)
                 : base(key)
             {
                 Mappings = mappings.GetEnumerator();
@@ -61,10 +61,10 @@ namespace Xania.ObjectMapper
 
         private class RootMapResult : MapResult
         {
-            public Object Obj { get; }
+            public object? Obj { get; }
             public Type Type { get; }
 
-            public RootMapResult(object obj, Type type)
+            public RootMapResult(object? obj, Type type)
                 : base(Pair.Create(obj, type))
             {
                 Obj = obj;
@@ -84,7 +84,7 @@ namespace Xania.ObjectMapper
         {
             public IMapping Mapping { get; }
 
-            public DependencyMapResult(IPair<object, Type> key, IMapping mapping) : base(key)
+            public DependencyMapResult(IPair<object?, Type> key, IMapping mapping) : base(key)
             {
                 Mapping = mapping;
             }
@@ -93,18 +93,18 @@ namespace Xania.ObjectMapper
         private class ResolvedMapResult : MapResult
         {
             public IMapping Mapping { get; }
-            public Action<object> SetBackReferences { get; set; }
+            public Action<object?>? SetBackReferences { get; set; }
 
-            public ResolvedMapResult(IPair<object, Type> key, IMapping mapping) : base(key)
+            public ResolvedMapResult(IPair<object?, Type> key, IMapping mapping) : base(key)
             {
                 Mapping = mapping;
             }
         }
 
-        public IOption<object> Map(object obj, Type targetType)
+        public IOption<object?> Map(object? obj, Type targetType)
         {
             // var key = Pair.Create(obj, targetType);
-            var cache = new Map<IPair<object, Type>, object>();
+            var cache = new Map<IPair<object?, Type>, object?>();
 
             var stack = new Stack<MapResult>();
             var rootMap = new RootMapResult(obj, targetType);
@@ -251,17 +251,17 @@ namespace Xania.ObjectMapper
 
         private IOption<IMapping> CreateObjectMapping(object obj, Type targetType)
         {
-            if (obj is IEnumerable<KeyValuePair<string, object>> pairs)
+            if (obj is IEnumerable<KeyValuePair<string, object?>> pairs)
                 return CreateObjectMapping(pairs, targetType);
 
             return CreateObjectMapping(
                 from PropertyDescriptor sourceProp in TypeDescriptor.GetProperties(obj)
-                select new KeyValuePair<string, object>(sourceProp.Name, sourceProp.GetValue(obj)),
+                select new KeyValuePair<string, object?>(sourceProp.Name, sourceProp.GetValue(obj)),
                 targetType
             );
         }
 
-        private IOption<ObjectMapping> CreateObjectMapping(IEnumerable<KeyValuePair<string, object>> pairs, Type targetType)
+        private IOption<ObjectMapping> CreateObjectMapping(IEnumerable<KeyValuePair<string, object?>> pairs, Type targetType)
         {
             var ctor =
                 targetType
@@ -293,7 +293,7 @@ namespace Xania.ObjectMapper
             _value = value;
         }
 
-        private TerminalMapping Term(object obj)
+        private TerminalMapping Term(object? obj)
         {
             return new TerminalMapping(obj);
         }
@@ -354,13 +354,13 @@ namespace Xania.ObjectMapper
 
         public IEnumerable<IDependency> Dependencies { get; }
 
-        public IOption<object> Create(IMap<string, object> values)
+        public IOption<object?> Create(IMap<string, object?> values)
         {
             var option = values["obj"];
             if (option.IsSome)
                 return option;
 
-            return Option<object>.Some(null);
+            return Option<object?>.Some(null);
         }
     }
 
@@ -434,14 +434,14 @@ namespace Xania.ObjectMapper
 
         public IEnumerable<IDependency> Dependencies { get; }
 
-        public IOption<object> Create(IMap<string, object> values)
+        public IOption<object?> Create(IMap<string, object?> values)
         {
             var options = Dependencies.Select(dep => values[dep.Name]).ToArray();
 
             if (!options.IsSome)
-                return Option<object>.None();
+                return Option<object?>.None();
 
-            var content = options.Value;
+            var content = options.Value!;
 
             var arr = Array.CreateInstance(_elementType, content.Length);
             Array.Copy(content, arr, content.Length);
@@ -469,14 +469,14 @@ namespace Xania.ObjectMapper
 
         public IEnumerable<IDependency> Dependencies { get; }
 
-        public IOption<object> Create(IMap<string, object> values)
+        public IOption<object?> Create(IMap<string, object?> values)
         {
             var options = Dependencies.Select(dep => values[dep.Name]).ToArray();
 
             if (!options.IsSome)
-                return Option<object>.None();
+                return Option<object?>.None();
 
-            var content = options.Value;
+            var content = options.Value!;
             var arr = Array.CreateInstance(_elementType, content.Length);
             Array.Copy(content, arr, content.Length);
             return arr.Some();
