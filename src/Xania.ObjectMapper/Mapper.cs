@@ -93,6 +93,7 @@ namespace Xania.ObjectMapper
         private class ResolvedMapResult : MapResult
         {
             public IMapping Mapping { get; }
+            public Action<object> SetBackReferences { get; set; }
 
             public ResolvedMapResult(IPair<object, Type> key, IMapping mapping) : base(key)
             {
@@ -137,6 +138,24 @@ namespace Xania.ObjectMapper
                     stack.Push(new ResolvedMapResult(dependencyMap.Key, dependencyMap.Mapping));
                     foreach (var dependency in dependencyMap.Mapping.Dependencies)
                     {
+                        // A writable back-reference must wait until its ancestor has been created.
+                        if (dependencyMap.Mapping is ObjectMapping && dependency is PropertyDependency property
+                            && property.Value != null && !property.Property.IsReadOnly)
+                        {
+                            var ancestor = stack.OfType<ResolvedMapResult>().FirstOrDefault(pending =>
+                                ReferenceEquals(pending.Key.Item1, property.Value) && pending.Key.Item2 == property.TargetType);
+                            if (ancestor != null)
+                            {
+                                ancestor.SetBackReferences += target =>
+                                {
+                                    var owner = cache[dependencyMap.Key];
+                                    if (owner.IsSome)
+                                        property.SetValue(owner.Value, target);
+                                };
+                                continue;
+                            }
+                        }
+
                         var rootMapResult = new RootMapResult(dependency.Value, dependency.TargetType);
                         stack.Push(rootMapResult);
                     }
@@ -151,7 +170,10 @@ namespace Xania.ObjectMapper
 
                     var instance = resolved.Mapping.Create(new Values(deps));
                     if (instance.IsSome)
+                    {
                         cache.Add(curr.Key, instance.Value);
+                        resolved.SetBackReferences?.Invoke(instance.Value);
+                    }
                 }
                 else
                     throw new NotImplementedException($"Type pattern: {curr.GetType()}");

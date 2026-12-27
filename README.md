@@ -17,6 +17,5 @@ dotnet build Xania.ObjectMapper.sln -c Release --no-restore
 dotnet test Xania.ObjectMapper.sln -c Release --no-build
 ```
 
-Both `net472` and `net10.0` reproduce the [legacy baseline](tests/MappingBaseline.md).
-Each run passes 19 tests and fails only `MappingTests.CircularTest` (issue #13).
-The test command returns a nonzero exit code while that defect remains.
+All 20 tests should pass on both `net472` and `net10.0`. The
+[legacy baseline](tests/MappingBaseline.md) documents the original circular-reference failure.
