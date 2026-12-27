@@ -47,17 +47,27 @@ references Newtonsoft.Json, [pinned to 13.0.4](../Directory.Packages.props).
 | JN05_01 | Under camel case, bind a public field and an explicitly included private member with a custom name. Leave an ignored property untouched and expose the result via a read-only getter. | — | Tests visibility and explicit naming precedence. | [Attributes][attrs], [resolver][resolver] | [#18][18] |
 | JN06_01 | Map nested arrays of `["2","1"]` into dictionary values typed as IList of int. Preserve the key and order `[2,1]`. | — | Tests nested element conversion and interface construction. | [Guide][guide] | [#19][19] |
 | JN06_02 | Populate a getter-only list containing 0 with `[2,1,2]`. Reuse it and obtain `[0,2,1,2]`. | — | Detects replacement and duplicate loss. | [Mapper append][append], [settings][settings] | [#19][19] |
-| JN07_01 | For interface and abstract targets, map approved discriminator dog to Dog and reject unknown discriminators. | — | Limits construction to explicitly selected subtypes. | [Subtype policy][21], [converter][converter] | [#21][21] |
+| JN07_01 | For IAnimal and abstract Animal, map `dog` to Dog named Rex. Reject `unknown`, `cat` and Cat’s assembly-qualified name. | Supported | An assignable subtype still needs explicit approval. | [Paired tests][animals] use a Json.NET converter and a mapper resolver. Both allow only the literal `dog` and never resolve input as a type name. | [#21][21] |
 | JN08_01 | Give a type, a member and collection items distinct conversion markers. Expect the member and item markers at their sites and the type marker elsewhere. | — | Detects precedence errors. | [Attributes][attrs], [converter][converter] | [#20][20] |
 | JN09_01 | Have a wrapper request the next mapping for its own pair. Run the wrapper once, then the next match, retaining local overrides for nested arguments. A declining match adds no wrapper. | — | Separates fallback from recursion and decline. | [Composition rules][3] | [#20][20] |
 | JN10_01 | Register two ordered local matches above a parent match. Select the first local match and still resolve the parent match in the parent and an unmodified sibling. | — | Checks resolver order and scope isolation. | [Resolver][resolver], [scope rules][3] | [#20][20] |
-| JN11_01 | Map a root with two links to one child and a back-reference. Both links must point to the same mapped child and its parent must be the mapped root. | — | Requires identity within one operation. Configure reference preservation on the JSON side. | [Mapper cycle][cycle], [identity policy][3] | [#21][21] |
-| JN11_02 | Under an explicit ignore-loop policy, omit the back-edge and keep the child. | — | Separates loop handling from identity preservation. | [Settings][settings] | [#21][21] |
+| JN11_01 | Map two links to one child in a single operation. Both must reference the same new child and its parent must be the new root. | Supported | Checks shared references and writable back-references by identity. | [Paired tests][refs] use default MapTo and Json.NET PreserveReferencesHandling.Objects. Extends the [cycle test][cycle] from [#15][15]. | [#21][21] |
+| JN11_02 | On the JN11_01 graph, explicitly ignore loops. Keep both children’s values and omit each Parent edge. | Missing | A caller may need an acyclic result. | [Json.NET test][refs] verifies absent keys with ReferenceLoopHandling.Ignore. MapTo restores Parent and offers no ignore policy. | [#23][23] |
+| JN11_03 | On the same graph, explicitly reject the cycle. | Missing | Callers need to detect a loop without silently dropping an edge. | [Json.NET test][refs] expects JsonSerializationException with ReferenceLoopHandling.Error. MapTo completes JN11_01 and offers no reject policy. | [#23][23] |
+| JN11_04 | Map two distinct anonymous children that compare equal (Value = 7) to the same target type in one operation. Keep them distinct. | Missing | Value equality must not create aliases. | [Tests][refs] show Json.NET with PreserveReferencesHandling.Objects keeps two objects. Default MapTo merges them because [cache keys][keys] compare source values with Equals. | [#23][23] |
 | JN12_01 | Capture unknown key extra in extension data and write it back. Omit a conditionally excluded field and invoke the post-read callback once. | — | Checks data retention and callback timing. | [Attributes][attrs], [resolver][resolver] | [#22][22] |
 | JN13_01 | Populate an existing person with a new first name. Keep the instance and omitted last name. For new objects only, invoke a configured factory once. | — | Distinguishes update from construction. | [Settings][settings], [converter][converter] | [#19][19], [#18][18] |
 | JN13_02 | Reject invalid integer text in child.age and identify the failing member in the diagnostic. | — | Makes nested validation failures actionable. | [Settings][settings], [mapper failures][errors] | [#23][23] |
 | JN14_01 | Stream an array containing a string with a quote. Write valid escaping and read the original string back in order. | Adapter-specific | Token reading, escaping and writing belong to the JSON adapter. | [Guide][guide], [transport brief][22] | [#22][22] |
 
+For the [final audit][23], track selectable loop handling (JN11_02–03)
+and source identity in the operation cache (JN11_04) as separate engine
+work. The passing mapper characterization for JN11_04 records the defect.
+
+[animals]: Xania.ObjectMapper.Tests/PolymorphismTests.cs
+[refs]: Xania.ObjectMapper.Tests/ReferenceTests.cs
+[keys]: ../src/Xania.ObjectMapper/Pair.cs
+[15]: https://github.com/xania/ObjectMapper/issues/15
 [pair]: Xania.ObjectMapper.Tests/ConversionTests.cs#L11
 [baseline]: Xania.ObjectMapper.Tests/MappingTests.cs
 [errors]: Xania.ObjectMapper.Tests/MappingTests.cs#L197-L208
