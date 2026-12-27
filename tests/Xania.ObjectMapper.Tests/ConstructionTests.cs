@@ -121,6 +121,21 @@ namespace Xania.ObjectMapper.Tests
             Assert.That(mapped?.Ignored, Is.EqualTo("overwrite"));
         }
 
+        [Test]
+        public void JN05_02_SnakeCaseRequiresMoreThanCaseInsensitiveMatching()
+        {
+            var source = new Dictionary<string, object?> { ["first_name"] = "Ada" };
+            var json = JsonConvert.SerializeObject(source);
+            var settings = new JsonSerializerSettings
+            {
+                ContractResolver = new DefaultContractResolver { NamingStrategy = new SnakeCaseNamingStrategy() }
+            };
+
+            Assert.That(JsonConvert.DeserializeObject<Profile>(json)?.FirstName, Is.EqualTo("initial"));
+            Assert.That(JsonConvert.DeserializeObject<Profile>(json, settings)?.FirstName, Is.EqualTo("Ada"));
+            Assert.That(source.MapTo<Profile>()?.FirstName, Is.EqualTo("initial"));
+        }
+
         private sealed class Product
         {
             private Product() { }
