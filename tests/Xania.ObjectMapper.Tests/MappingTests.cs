@@ -55,16 +55,16 @@ namespace Xania.ObjectMapper.Tests
         [Test]
         public void MapDictionaryToObject()
         {
-            var dict = new Dictionary<string, object>
+            var dict = new Dictionary<string, object?>
             {
                 {"firstName", "Ibrahim"},
                 {"lastName", "ben Salah"},
                 {"parent", new { firstName = "MFadel" }}
             };
             var person = dict.MapTo<Person>();
-            Assert.That(person.FirstName, Is.EqualTo("Ibrahim"));
-            Assert.That(person.LastName, Is.EqualTo("ben Salah"));
-            Assert.That(person.Parent.FirstName, Is.EqualTo("MFadel"));
+            Assert.That(person?.FirstName, Is.EqualTo("Ibrahim"));
+            Assert.That(person?.LastName, Is.EqualTo("ben Salah"));
+            Assert.That(person?.Parent?.FirstName, Is.EqualTo("MFadel"));
         }
 
         [Test]
@@ -80,9 +80,9 @@ namespace Xania.ObjectMapper.Tests
                 }
             };
             var person = obj.MapTo<Person>();
-            Assert.That(person.FirstName, Is.EqualTo(obj.firstName));
-            Assert.That(person.LastName, Is.EqualTo(obj.lastName));
-            Assert.That(person.Parent.FirstName, Is.EqualTo(obj.Parent.firstName));
+            Assert.That(person?.FirstName, Is.EqualTo(obj.firstName));
+            Assert.That(person?.LastName, Is.EqualTo(obj.lastName));
+            Assert.That(person?.Parent?.FirstName, Is.EqualTo(obj.Parent.firstName));
         }
 
         [Test]
@@ -99,9 +99,9 @@ namespace Xania.ObjectMapper.Tests
             var person = mapper.MapTo<Person>(g);
 
             // assert
-            Assert.That(person.FirstName, Is.EqualTo("Ibrahim"));
-            Assert.That(person.LastName, Is.EqualTo("ben Salah"));
-            Assert.That(person.Parent.FirstName, Is.EqualTo("MFadel"));
+            Assert.That(person?.FirstName, Is.EqualTo("Ibrahim"));
+            Assert.That(person?.LastName, Is.EqualTo("ben Salah"));
+            Assert.That(person?.Parent?.FirstName, Is.EqualTo("MFadel"));
         }
 
         [Test]
@@ -116,7 +116,7 @@ namespace Xania.ObjectMapper.Tests
             var mapper = new Mapper(new PersonConstract());
             var person = mapper.MapTo<Person>(obj);
 
-            Assert.That(person.FirstName, Is.EqualTo("Ibrahim 123"));
+            Assert.That(person?.FirstName, Is.EqualTo("Ibrahim 123"));
         }
 
         [Test]
@@ -124,11 +124,11 @@ namespace Xania.ObjectMapper.Tests
         {
             var obj = new
             {
-                numbers = new [] {1m, 2m, 3m},
-                names = new[] { "1", "2", "3"}
+                numbers = new[] { 1m, 2m, 3m },
+                names = new[] { "1", "2", "3" }
             };
             var contact = obj.MapTo<Contact>();
-            Assert.That(contact.Numbers, Is.EquivalentTo(obj.numbers));
+            Assert.That(contact?.Numbers, Is.EquivalentTo(obj.numbers));
         }
 
         [Test]
@@ -139,7 +139,7 @@ namespace Xania.ObjectMapper.Tests
                 items = new[] { 1, 2, 3 },
             };
             var container = obj.MapTo<Container>();
-            Assert.That(container.Items, Is.EquivalentTo(obj.items));
+            Assert.That(container?.Items, Is.EquivalentTo(obj.items));
         }
 
         [Test]
@@ -157,7 +157,8 @@ namespace Xania.ObjectMapper.Tests
             mFaddal.Child = ibrahim;
 
             var result = mFaddal.MapTo<Person>();
-            Assert.That(result.Child.Parent, Is.SameAs(result));
+            Assert.That(result, Is.Not.Null);
+            Assert.That(result?.Child?.Parent, Is.SameAs(result));
         }
 
     }
@@ -167,14 +168,14 @@ namespace Xania.ObjectMapper.Tests
         [Test]
         public void NullSourceMapsToNullForReferenceType()
         {
-            object source = null;
+            object? source = null;
             Assert.That(source.MapTo<Person>(), Is.Null);
         }
 
         [Test]
         public void NullSourceThrowsForNonNullableInt()
         {
-            object source = null;
+            object? source = null;
             Action map = () => source.MapTo<int>();
             Assert.Throws<NullReferenceException>(map);
         }
@@ -182,15 +183,15 @@ namespace Xania.ObjectMapper.Tests
         [Test]
         public void NullMemberLeavesInitializedValueInPlace()
         {
-            var result = new { Name = (string)null }.MapTo<Destination>();
-            Assert.That(result.Name, Is.EqualTo("initial"));
+            var result = new { Name = (string?)null }.MapTo<Destination>();
+            Assert.That(result?.Name, Is.EqualTo("initial"));
         }
 
         [Test]
         public void MissingMemberKeepsDefaultAndUnknownMemberIsIgnored()
         {
             var result = new { Unknown = "unused" }.MapTo<Destination>();
-            Assert.That(result.Name, Is.EqualTo("initial"));
+            Assert.That(result?.Name, Is.EqualTo("initial"));
         }
 
         [Test]
@@ -211,7 +212,7 @@ namespace Xania.ObjectMapper.Tests
         public void ReadOnlyCollectionAppendsConvertedItemsInOrderAndSkipsNulls()
         {
             var result = new { Items = new[] { "2", null, "1", "2" } }.MapTo<Destination>();
-            Assert.That(result.Items, Is.EqualTo(new[] { 0, 2, 1, 2 }));
+            Assert.That(result?.Items, Is.EqualTo(new[] { 0, 2, 1, 2 }));
         }
 
         [Test]
@@ -222,11 +223,11 @@ namespace Xania.ObjectMapper.Tests
 
             var result = parent.MapTo<Person>();
 
-            Assert.That(result.Child, Is.Not.Null);
+            Assert.That(result?.Child, Is.Not.Null);
             Assert.That(result, Is.Not.SameAs(parent));
-            Assert.That(result.Child, Is.Not.SameAs(parent.Child));
-            Assert.That(result.Child, Is.Not.SameAs(result));
-            Assert.That(result.Child.Parent, Is.SameAs(result));
+            Assert.That(result?.Child, Is.Not.SameAs(parent.Child));
+            Assert.That(result?.Child, Is.Not.SameAs(result));
+            Assert.That(result?.Child?.Parent, Is.SameAs(result));
         }
 
         class Destination
@@ -238,14 +239,14 @@ namespace Xania.ObjectMapper.Tests
 
     class GraphSON
     {
-        public IDictionary<string, object> Properties { get; } = new Dictionary<string, object>(StringComparer.InvariantCultureIgnoreCase);
-        public IDictionary<string, object> Edges { get; } = new Dictionary<string, object>(StringComparer.InvariantCultureIgnoreCase);
+        public IDictionary<string, object?> Properties { get; } = new Dictionary<string, object?>(StringComparer.InvariantCultureIgnoreCase);
+        public IDictionary<string, object?> Edges { get; } = new Dictionary<string, object?>(StringComparer.InvariantCultureIgnoreCase);
     }
 
     class Contact
     {
-        public int[] Numbers { get; set; }
-        public IEnumerable<int> Names { get; set; }
+        public int[]? Numbers { get; set; }
+        public IEnumerable<int>? Names { get; set; }
     }
 
     class Container
@@ -264,7 +265,7 @@ namespace Xania.ObjectMapper.Tests
         }
     }
 
-    class PersonConstract: IMappingResolver
+    class PersonConstract : IMappingResolver
     {
         public IOption<IMappable> Resolve(object obj)
         {
