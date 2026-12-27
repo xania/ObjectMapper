@@ -48,9 +48,9 @@ references Newtonsoft.Json, [pinned to 13.0.4](../Directory.Packages.props).
 | JN06_01 | Map nested arrays of `["2","1"]` into dictionary values typed as IList of int. Preserve the key and order `[2,1]`. | — | Tests nested element conversion and interface construction. | [Guide][guide] | [#19][19] |
 | JN06_02 | Populate a getter-only list containing 0 with `[2,1,2]`. Reuse it and obtain `[0,2,1,2]`. | — | Detects replacement and duplicate loss. | [Mapper append][append], [settings][settings] | [#19][19] |
 | JN07_01 | For interface and abstract targets, map approved discriminator dog to Dog and reject unknown discriminators. | — | Limits construction to explicitly selected subtypes. | [Subtype policy][21], [converter][converter] | [#21][21] |
-| JN08_01 | Give a type, a member and collection items distinct conversion markers. Expect the member and item markers at their sites and the type marker elsewhere. | — | Detects precedence errors. | [Attributes][attrs], [converter][converter] | [#20][20] |
-| JN09_01 | Have a wrapper request the next mapping for its own pair. Run the wrapper once, then the next match, retaining local overrides for nested arguments. A declining match adds no wrapper. | — | Separates fallback from recursion and decline. | [Composition rules][3] | [#20][20] |
-| JN10_01 | Register two ordered local matches above a parent match. Select the first local match and still resolve the parent match in the parent and an unmodified sibling. | — | Checks resolver order and scope isolation. | [Resolver][resolver], [scope rules][3] | [#20][20] |
+| JN08_01 | Expect type:x on Plain, member:x on Member and item:y, item:z on Items. | Partially supported | A type rule works across sites. Only Json.NET selects the site overrides. | [Paired markers][composition], [attributes][attrs] | [Site selection](#site-selection) · [#23][23] |
+| JN09_01 | A decline yields base:x. A wrapper requests the next mapping once for its own pair and retains local overrides for nested arguments. | Partially supported | Decline and typed dependencies work. An ordinary same-pair dependency yields no value. | [Paired decline and mapper probes][composition], [rules][3] | [Explicit fallback](#explicit-fallback) · [#23][23] |
+| JN10_01 | Choose the first local match before either parent match. Keep the first parent match in the parent and sibling. | Partially supported | Flat order and independent lists work. The engine has no scope hierarchy. | [Paired order and isolation probe][composition], [rules][3] | [Scope lookup](#scope-lookup) · [#23][23] |
 | JN11_01 | Map a root with two links to one child and a back-reference. Both links must point to the same mapped child and its parent must be the mapped root. | — | Requires identity within one operation. Configure reference preservation on the JSON side. | [Mapper cycle][cycle], [identity policy][3] | [#21][21] |
 | JN11_02 | Under an explicit ignore-loop policy, omit the back-edge and keep the child. | — | Separates loop handling from identity preservation. | [Settings][settings] | [#21][21] |
 | JN12_01 | Capture unknown key extra in extension data and write it back. Omit a conditionally excluded field and invoke the post-read callback once. | — | Checks data retention and callback timing. | [Attributes][attrs], [resolver][resolver] | [#22][22] |
@@ -58,6 +58,64 @@ references Newtonsoft.Json, [pinned to 13.0.4](../Directory.Packages.props).
 | JN13_02 | Reject invalid integer text in child.age and identify the failing member in the diagnostic. | — | Makes nested validation failures actionable. | [Settings][settings], [mapper failures][errors] | [#23][23] |
 | JN14_01 | Stream an array containing a string with a quote. Write valid escaping and read the original string back in order. | Adapter-specific | Token reading, escaping and writing belong to the JSON adapter. | [Guide][guide], [transport brief][22] | [#22][22] |
 
+## Composition assessment
+
+For [#20][20], run the [full suite](../README.md#build-and-test) and inspect
+[CompositionTests][composition] by matrix ID. Paired cases exercise the same
+inputs in one test. Scope and fallback expectations come from [#3][3].
+The following gaps remain for [final triage][23] and [resolver API review][12].
+
+### Site selection
+
+Register a string-to-Marker rule for the type, then override Member and
+each element of Items. Json.NET uses a settings converter, a property
+converter and an item converter respectively. ObjectMapper's [resolver][engine]
+receives the source and its candidate receives the target type. Neither
+receives the member or item site. The type rule produces type:x twice
+and type:y, type:z. Recheck the expected row after site selection exists.
+
+For a separate [identity check][21], change Items in JN08_01 to
+`["x", "y"]` with the other properties unchanged. On both targets the
+mapped array was empty even with only the type rule, where type:x and
+type:y were expected. Review with [#13][13] and [#15][15].
+
+### Explicit fallback
+
+In the paired decline case the first candidate rejects the input
+(`CanConvert` returns false or `Resolve` returns None). No wrapper runs.
+In the mapper probe the wrapper accepts, declares the original string
+and Marker type as an ordinary dependency, and runs Create once with
+no inner result. [Map][engine] skips a pair already pending on its stack.
+There is no dependency instruction to resume after the current candidate.
+
+To test that missing operation, map "x" to Box in a child scope. Register
+a child Box wrapper and a child string-to-Marker rule labeled local.
+In the parent register BoxResolver and a Marker rule labeled parent.
+Have the wrapper declare a next-match dependency for the same "x" and
+Box pair. Only that request skips the wrapper. Expect one wrapper creation
+around one parent Box whose Child.Value is local:x. A fresh child request
+must wrap once again. A declining wrapper must yield the unwrapped Box
+with local:x. All construction consumes engine-supplied values.
+
+### Scope lookup
+
+Json.NET settings converters and mapper resolvers both select the first
+match in either registration order. The isolation probe manually supplies
+three lists sharing resolver instances. BoxResolver declares a Marker
+dependency, so the nested result also checks the active list.
+
+Repeat with actual scopes when available. Register BoxResolver and ordered
+Marker rules parent, other in the root. Create two children and register
+a, b only in the first. Map "x" to Box in root, first child, sibling and
+root again. Expect parent:x, a:x, parent:x, parent:x. Reverse the child
+order to get b:x only there. Decline both local rules to get parent:x,
+then reverse the root order to get other:x wherever lookup reaches root.
+
+[composition]: Xania.ObjectMapper.Tests/CompositionTests.cs
+[engine]: ../src/Xania.ObjectMapper/Mapper.cs
+[12]: https://github.com/xania/ObjectMapper/issues/12
+[13]: https://github.com/xania/ObjectMapper/issues/13
+[15]: https://github.com/xania/ObjectMapper/issues/15
 [pair]: Xania.ObjectMapper.Tests/ConversionTests.cs#L11
 [baseline]: Xania.ObjectMapper.Tests/MappingTests.cs
 [errors]: Xania.ObjectMapper.Tests/MappingTests.cs#L197-L208

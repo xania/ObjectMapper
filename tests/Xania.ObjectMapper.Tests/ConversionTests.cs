@@ -5,7 +5,7 @@ namespace Xania.ObjectMapper.Tests
 {
     public abstract class ConversionTests
     {
-        protected abstract T ConvertTo<T>(object source);
+        protected abstract T? ConvertTo<T>(object source);
 
         [Test]
         public void JN01_01_DecimalTextToInt32()
@@ -16,7 +16,7 @@ namespace Xania.ObjectMapper.Tests
 
     public class JsonNetConversionTests : ConversionTests
     {
-        protected override T ConvertTo<T>(object source)
+        protected override T? ConvertTo<T>(object source) where T : default
         {
             return JsonConvert.DeserializeObject<T>(JsonConvert.SerializeObject(source));
         }
@@ -24,7 +24,7 @@ namespace Xania.ObjectMapper.Tests
 
     public class ObjectMapperConversionTests : ConversionTests
     {
-        protected override T ConvertTo<T>(object source)
+        protected override T? ConvertTo<T>(object source) where T : default
         {
             return source.MapTo<T>();
         }
