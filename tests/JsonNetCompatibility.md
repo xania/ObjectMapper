@@ -23,24 +23,41 @@ during [triage][23]. The follow-ups below assess behavior only.
 
 ## Paired comparison
 
-[ConversionTests][pair] defines one NUnit test inherited by two fixtures.
-JsonNetConversionTests serializes the source string before deserializing it
-as an integer, so the JSON input is a quoted string. ObjectMapperConversionTests
-passes the original string directly to MapTo. Both use the same expected
-integer. Add common conversion cases to the base fixture. Run the
+[ConversionTests][pair] supplies shared NUnit assertions to two fixtures.
+JsonNetConversionTests serializes the source and deserializes it as the
+target type. ObjectMapperConversionTests passes the source directly to
+MapTo. Fixture-specific tests pin exceptions and divergent outcomes.
+For JN01_04 compare the JSON string's content with the mapper's output.
+Run the
 [full suite](../README.md#build-and-test) and check both fixture results on
 each target. Only the [test project](Xania.ObjectMapper.Tests/Xania.ObjectMapper.Tests.csproj)
 references Newtonsoft.Json, [pinned to 13.0.4](../Directory.Packages.props).
+
+## Scalar and nullability audit
+
+[#17][17] builds on [#5][5] and its [characterization tests][baseline].
+A rejection below means the operation throws. Exception types and diagnostic
+quality are separate observations. For [#23][23], carry forward explicit date
+formatting (JN01_04), clearing initialized members and validating required
+members (JN02_01). Review the null cast in JN02_03 with [#13][13] alongside
+the existing [reference member cases][defaults]. The public null results in
+JN02_02 do not establish whether the engine produced a present null or no
+result. No implementation policy is settled by these tests.
 
 ## Scenarios
 
 | ID | Group and expected outcome | Status | Rationale | Evidence or specification | Follow-up |
 | --- | --- | --- | --- | --- | --- |
 | JN01_01 | Scalar conversion of string `"123"` to Int32 yields `123`. | Supported | Checks numeric parsing from text. | [Paired assertion][pair] | — |
-| JN01_02 | Convert `256` to byte and `"abc"` to int. Reject both. | — | Distinguishes overflow from malformed input. | [Mapper failures][errors], [guide][guide] | [#17][17] |
-| JN01_03 | Parse enum name `Friday` and a canonical GUID into the corresponding typed values. | — | Detects unintended string retention. | [Guide][guide] | [#17][17] |
-| JN01_04 | With fr-FR and format `dd/MM/yyyy`, parse `03/04/2026` as 3 April and format it back identically. | — | Makes date order explicit. | [Settings][settings] | [#17][17] |
-| JN02_01 | For a nullable integer initialized to 7, omission preserves 7 and explicit null clears it. Reject omission of a required member. | — | Separates defaults, nullability and validation. | [Mapper defaults][defaults], [attributes][attrs] | [#17][17] |
+| JN01_02 | Reject 256 as byte and `"abc"` as Int32. | Supported | Separates overflow from malformed text. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L93), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L149). JsonSerializationException and JsonReaderException respectively vs OverflowException and FormatException. See [#5 failures][errors]. | [#23][23] diagnostics |
+| JN01_03 | Parse `"Friday"` as DayOfWeek.Friday and `"00112233-4455-6677-8899-aabbccddeeff"` as the corresponding Guid. | Supported | Checks typed values from names and identifiers. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L19) | — |
+| JN01_04 | Parse `03/04/2026` as 3 April and format back as `03/04/2026` with fr-FR and `dd/MM/yyyy`. | Partially supported | Distinguishes date order from exact output formatting. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L101), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L157). Both parse correctly. Json.NET uses Culture and DateFormatString. MapTo uses ambient fr-FR and returns `03/04/2026 00:00:00`. | [#23][23] |
+| JN01_05 | Under en-US convert `"true"` to true, `"X"` to char X and -42 to `"-42"`. | Supported | Checks text in both directions. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L28) | — |
+| JN01_06 | Convert 255 to byte, -42 to Int64 and double 1.25 to decimal 1.25. | Supported | Checks in-range narrowing, widening and an exact fraction. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L36) | — |
+| JN01_07 | Parse `"1,25"` as decimal 1.25 under fr-FR. | Supported | Distinguishes decimal and grouping separators. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L45) with Json.NET Culture set to the same fr-FR as the mapper's ambient culture. | — |
+| JN02_01 | For nullable Count initialized to 7, omission preserves 7, zero replaces it and null clears it. Reject missing or null Name under Required.Always. | Partially supported | Distinguishes absence, explicit default, null and requiredness. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L53) for omission and zero. [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L115), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L165) for null and requiredness. Mapper retains 7 on null and accepts both invalid Name inputs. See [#5 defaults][defaults]. | [#13][13], [#23][23] |
+| JN02_02 | Map `"42"` to nullable Int32 42 and root null to null for nullable Int32 and string. | Supported | Checks populated and empty targets that allow null. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L60), [#5 reference target][baseline] | — |
+| JN02_03 | Reject root null for Int32. | Supported | Guards against silently returning zero. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L130), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L178). JsonSerializationException vs NullReferenceException as in [#5][baseline]. | [#13][13], [#23][23] diagnostics |
 | JN03_01 | Map both an object and a dictionary with firstName Ada to FirstName Ada. | — | Checks equivalent member binding across source shapes. | [Mapper inputs][inputs], [guide][guide] | [#18][18] |
 | JN03_02 | Round-trip a named object and an array of two such objects through JSON. Preserve names and order. | — | Checks both adapter directions. | [Guide][guide] | [#22][22] |
 | JN04_01 | Bind text `"7"` to an immutable record's int constructor argument. With an explicit constructor choice, use it over the inferred one and retain the declared optional label when omitted. | — | Checks typed construction without setters. | [Attributes][attrs], [construction brief][18] | [#18][18] |
@@ -58,7 +75,7 @@ references Newtonsoft.Json, [pinned to 13.0.4](../Directory.Packages.props).
 | JN13_02 | Reject invalid integer text in child.age and identify the failing member in the diagnostic. | — | Makes nested validation failures actionable. | [Settings][settings], [mapper failures][errors] | [#23][23] |
 | JN14_01 | Stream an array containing a string with a quote. Write valid escaping and read the original string back in order. | Adapter-specific | Token reading, escaping and writing belong to the JSON adapter. | [Guide][guide], [transport brief][22] | [#22][22] |
 
-[pair]: Xania.ObjectMapper.Tests/ConversionTests.cs#L11
+[pair]: Xania.ObjectMapper.Tests/ConversionTests.cs#L8
 [baseline]: Xania.ObjectMapper.Tests/MappingTests.cs
 [errors]: Xania.ObjectMapper.Tests/MappingTests.cs#L197-L208
 [defaults]: Xania.ObjectMapper.Tests/MappingTests.cs#L183-L195
@@ -71,6 +88,8 @@ references Newtonsoft.Json, [pinned to 13.0.4](../Directory.Packages.props).
 [converter]: https://www.newtonsoft.com/json/help/html/CustomJsonConverter.htm
 [resolver]: https://www.newtonsoft.com/json/help/html/ContractResolver.htm
 [3]: https://github.com/xania/ObjectMapper/issues/3
+[5]: https://github.com/xania/ObjectMapper/issues/5
+[13]: https://github.com/xania/ObjectMapper/issues/13
 [17]: https://github.com/xania/ObjectMapper/issues/17
 [18]: https://github.com/xania/ObjectMapper/issues/18
 [19]: https://github.com/xania/ObjectMapper/issues/19
