@@ -17,5 +17,6 @@ dotnet build Xania.ObjectMapper.sln -c Release --no-restore
 dotnet test Xania.ObjectMapper.sln -c Release --no-build
 ```
 
-All 20 tests should pass on both `net472` and `net10.0`. The
+All 20 baseline tests and both [Json.NET comparison](tests/JsonNetCompatibility.md)
+cases should pass on `net472` and `net10.0`. The
 [legacy baseline](tests/MappingBaseline.md) documents the original circular-reference failure.
