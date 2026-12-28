@@ -8,8 +8,13 @@ Xania.ObjectMapper ships one .NET Standard 2.0 library for modern .NET and
 
 ## Build and test
 
-For local and CI checks, use Windows with .NET Framework 4.7.2 or later
-and the .NET SDK specified in `global.json`.
+On pushes and pull requests, CI builds and checks the solution on Windows
+and Linux using the SDK in `global.json`. Both run the `net10.0` suite.
+Windows also runs the `net472` suite and logs the installed .NET Framework
+runtime (4.7.2 or later) separately from the compile target.
+
+To run the full set locally on Windows, use the commands below. On Linux,
+append `-f net10.0` to the test command.
 
 ```powershell
 dotnet restore Xania.ObjectMapper.sln
@@ -18,9 +23,26 @@ dotnet format Xania.ObjectMapper.sln --no-restore --verify-no-changes
 dotnet test Xania.ObjectMapper.sln -c Release --no-build
 ```
 
-All 20 baseline tests and 16 [Json.NET comparison](tests/JsonNetCompatibility.md)
-cases should pass on `net472` and `net10.0`. The
+All 20 baseline tests and all [Json.NET comparison](tests/JsonNetCompatibility.md)
+cases should pass without skips on `net472` and `net10.0`. The
 [legacy baseline](tests/MappingBaseline.md) documents the original circular-reference failure.
+
+## Verify the NuGet package
+
+Run this from the repository root in PowerShell on Windows or Linux.
+Windows also needs the .NET Framework 4.7.2 targeting pack.
+
+```powershell
+./tests/Test-Package.ps1
+```
+
+The script packs Release, checks the manifest and [package readme](src/Xania.ObjectMapper/README.md),
+then builds and runs the mapping example for the same targets tested on
+that platform. Each run creates a
+local feed under `artifacts/package-test` and uses separate, empty package
+folders for each consumer. It verifies the package and DLL hashes.
+CI retains each platform's verified package as a workflow artifact.
+Nothing is published to NuGet.
 
 ## Code quality and nullability
 
