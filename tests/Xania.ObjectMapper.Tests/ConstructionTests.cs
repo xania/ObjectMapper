@@ -57,7 +57,9 @@ namespace Xania.ObjectMapper.Tests
         {
             var source = new Dictionary<string, object?> { ["id"] = "7", ["label"] = "priority" };
             Assert.That(new ObjectMapping(source, typeof(Ticket)).Ctor.GetParameters(), Is.Empty);
-            Assert.That(() => source.MapTo<Ticket>(), Throws.InvalidOperationException.With.Message.EqualTo("read only"));
+            var error = Assert.Throws<MappingException>(() => source.MapTo<Ticket>());
+            Assert.That(error?.InnerException, Is.TypeOf<InvalidOperationException>());
+            Assert.That(error?.InnerException?.Message, Is.EqualTo("read only"));
 
             var reference = JsonConvert.DeserializeObject<Ticket>(JsonConvert.SerializeObject(source));
             var result = MapTicket(source);
@@ -72,7 +74,9 @@ namespace Xania.ObjectMapper.Tests
         [Test]
         public void JN04_01_OmittedOptionalArgumentProducesNoMapping()
         {
-            Assert.That(MapTicket(new Dictionary<string, object?> { ["id"] = "7" }), Is.Null);
+            var error = Assert.Throws<MappingException>(() => MapTicket(new Dictionary<string, object?> { ["id"] = "7" }));
+            Assert.That(error?.TargetType, Is.EqualTo(typeof(Ticket)));
+            Assert.That(error?.InnerException, Is.Null);
         }
 
         private sealed class Profile

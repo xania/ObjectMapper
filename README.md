@@ -50,9 +50,13 @@ Both projects use C# 14 and the .NET 10 analyzer baseline. The build treats
 warnings as errors and enforces the formatting and naming rules in
 `.editorconfig`. Run each command above as a separate CI step.
 
-`MapTo<T>` can return null for reference and nullable types. Casting a missing
-result to a non-nullable value type still throws `NullReferenceException`.
-Three cases use the null-forgiving operator.
+`Map<T>()` and `Map(typeof(T))` return a `MappingResult` with a status of
+`Success`, `NoMatch` or `Failure`. Read `Value` on success and `Error` on
+failure. A null source succeeds for reference and nullable targets and
+fails for non-nullable value types. Both `MapTo` forms return the successful
+value or throw `MappingException`. See the [migration notes](tests/MappingBaseline.md#entry-point-changes-in-37).
+
+The following cases use the null-forgiving operator.
 
 - Object initializers supply `PropertyDependency.Property` and
   `GenericDependency.Name` and `TargetType` before the mapper uses them.

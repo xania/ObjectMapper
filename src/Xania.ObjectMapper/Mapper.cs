@@ -101,7 +101,43 @@ namespace Xania.ObjectMapper
             }
         }
 
-        public IOption<object?> Map(object? obj, Type targetType)
+        public MappingResult<T?> Map<T>(object? obj) => MapCore<T>(obj, typeof(T));
+
+        public MappingResult<object?> Map(object? obj, Type targetType) => MapCore<object>(obj, targetType);
+
+        private MappingResult<T?> MapCore<T>(object? obj, Type targetType)
+        {
+            if (targetType == null)
+                throw new ArgumentNullException(nameof(targetType));
+
+            try
+            {
+                var option = obj == null ? Option<object?>.Some(null) : Resolve(obj, targetType);
+                if (!option.IsSome)
+                    return MappingResult<T?>.NoMatch();
+
+                var value = option.Value;
+                if (value == null)
+                {
+                    if (targetType.IsValueType && Nullable.GetUnderlyingType(targetType) == null)
+                        return MappingResult<T?>.Failure(new MappingException(obj?.GetType(), targetType, "The target cannot accept null."));
+                }
+                else if (!targetType.IsInstanceOfType(value))
+                    throw new InvalidCastException($"The mapping returned {value.GetType()} instead of {targetType}.");
+
+                return MappingResult<T?>.Success((T?)value);
+            }
+            catch (MappingException error)
+            {
+                return MappingResult<T?>.Failure(error);
+            }
+            catch (Exception error)
+            {
+                return MappingResult<T?>.Failure(new MappingException(obj?.GetType(), targetType, error.Message, error));
+            }
+        }
+
+        private IOption<object?> Resolve(object obj, Type targetType)
         {
             // var key = Pair.Create(obj, targetType);
             var cache = new Map<IPair<object?, Type>, object?>();

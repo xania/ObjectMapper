@@ -177,7 +177,7 @@ namespace Xania.ObjectMapper.Tests
         {
             object? source = null;
             Action map = () => source.MapTo<int>();
-            Assert.Throws<NullReferenceException>(map);
+            Assert.Throws<MappingException>(map);
         }
 
         [Test]
@@ -195,17 +195,17 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
-        public void InvalidIntegerTextThrowsFormatException()
+        public void InvalidIntegerTextPreservesFormatException()
         {
             Action map = () => "invalid".MapTo<int>();
-            Assert.Throws<FormatException>(map);
+            Assert.That(Assert.Throws<MappingException>(map)?.InnerException, Is.TypeOf<FormatException>());
         }
 
         [Test]
-        public void OutOfRangeByteThrowsOverflowException()
+        public void OutOfRangeBytePreservesOverflowException()
         {
             Action map = () => 256.MapTo<byte>();
-            Assert.Throws<OverflowException>(map);
+            Assert.That(Assert.Throws<MappingException>(map)?.InnerException, Is.TypeOf<OverflowException>());
         }
 
         [Test]

@@ -124,7 +124,7 @@ namespace Xania.ObjectMapper
 
         public IOption<object?> Create(IMap<string, object?> values)
         {
-            return Instance.Some();
+            return Option<object?>.Some(Instance);
         }
     }
 

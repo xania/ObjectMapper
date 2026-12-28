@@ -18,6 +18,20 @@ Issue #13 tracks the circular-reference defect. Only this baseline accepts the f
 - A null source maps to null for `Person`, but `MapTo<int>()` throws `NullReferenceException`. An explicit null property preserves the destination initializer just like an absent property.
 - Mapping `["2", null, "1", "2"]` into a getter-only integer collection initially containing `0` yields `[0, 2, 1, 2]`. The mapper skips nulls and appends converted values in order, including duplicates.
 
+## Entry point changes in #37
+
+- `Mapper.Map(source, type)` now returns an explicit result. Replace
+  `IsSome` checks with `Status == MappingResultStatus.Success`. The same
+  contract applies to `Mapper.Map<T>(source)`.
+- A compatible null succeeds. A null source for a non-nullable value type
+  yields `Failure` and `MapTo` throws `MappingException` in place of the
+  former null dereference. Null member handling remains unchanged.
+- A missing mapping yields `NoMatch`. Both `MapTo` forms now throw
+  `MappingException` even for reference types that previously returned null.
+- Conversion, construction, resolver and incompatible result errors yield
+  `Failure`. `MapTo` throws the mapping error with the original exception
+  available as `InnerException` when wrapped.
+
 ## Reproduction
 
 Run from the repository root in Windows PowerShell. The baseline used Windows NT 10.0.26300,
