@@ -1,0 +1,55 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Record installed .NET Framework runtime (compile target net472)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $runtime = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' -Name Version, Release
+          Write-Host "Installed .NET Framework $($runtime.Version) (release $($runtime.Release))"
+
+      - name: Restore
+        run: dotnet restore Xania.ObjectMapper.sln
+
+      - name: Build Release with enforced diagnostics
+        run: dotnet build Xania.ObjectMapper.sln -c Release --no-restore
+
+      - name: Verify formatting
+        run: dotnet format Xania.ObjectMapper.sln --no-restore --verify-no-changes
+
+      - name: Test net10.0
+        run: dotnet test Xania.ObjectMapper.sln -c Release --no-build -f net10.0
+
+      - name: Test net472
+        if: runner.os == 'Windows'
+        run: dotnet test Xania.ObjectMapper.sln -c Release --no-build -f net472
+
+      - name: Pack netstandard2.0 and verify local consumers
+        shell: pwsh
+        run: ./tests/Test-Package.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Xania.ObjectMapper-${{ matrix.os }}
+          path: artifacts/package-test/*/feed/*.nupkg
+          if-no-files-found: error
