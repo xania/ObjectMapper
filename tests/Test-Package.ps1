@@ -28,13 +28,19 @@ if ($metadata.dependencies.group.targetFramework -ne '.NETStandard2.0' -or
 }
 $dllHash = (Get-FileHash "$contents/lib/netstandard2.0/$id.dll").Hash
 
-foreach ($target in 'net472', 'net10.0') {
+$targets = @('net10.0')
+if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+    $targets += 'net472'
+}
+$cacheId = $id.ToLowerInvariant()
+foreach ($target in $targets) {
+    Write-Host "Verifying local package consumer for $target"
     $consumer = "$run/$target"
     New-Item -ItemType Directory -Path $consumer | Out-Null
     Copy-Item "$PSScriptRoot/PackageConsumer/Consumer.csproj", "$PSScriptRoot/PackageConsumer/Program.cs" $consumer
     $cache = "$run/packages-$target"
     Invoke-DotNet restore $consumer "-p:TargetFrameworks=$target" --source $feed --packages $cache
-    $restored = "$cache/$id/$version/$id.$version.nupkg"
+    $restored = "$cache/$cacheId/$version/$cacheId.$version.nupkg"
     if ((Get-FileHash $restored).Hash -ne (Get-FileHash $package).Hash) {
         throw "$target restored a different package."
     }
@@ -43,6 +49,10 @@ foreach ($target in 'net472', 'net10.0') {
     if ((Get-FileHash "$output/$id.dll").Hash -ne $dllHash) {
         throw "$target built with a different assembly."
     }
-    & "$output/Consumer.exe"
-    if ($LASTEXITCODE -ne 0) { throw "$target mapping failed." }
+    if ($target -eq 'net472') {
+        & "$output/Consumer.exe"
+        if ($LASTEXITCODE -ne 0) { throw "$target mapping failed." }
+    } else {
+        Invoke-DotNet "$output/Consumer.dll"
+    }
 }
