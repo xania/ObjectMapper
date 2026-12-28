@@ -41,11 +41,28 @@ namespace Xania.ObjectMapper
             public IPair<object?, Type> Key { get; }
         }
 
+        private class AnyMapResult2 : MapResult
+        {
+            private IEnumerator<IMapping> Mappings { get; }
+
+            public AnyMapResult2(IPair<object?, Type> key, IEnumerable<IMapping> mappings)
+                : base(key)
+            {
+                Mappings = mappings.GetEnumerator();
+            }
+
+            public IOption<IMapping> Next()
+            {
+                if (Mappings.MoveNext())
+                    return Mappings.Current.Some();
+                return Option<IMapping>.None();
+            }
+        }
+
         private class RootMapResult : MapResult
         {
             public object? Obj { get; }
             public Type Type { get; }
-            public int NextResolver { get; set; }
 
             public RootMapResult(object? obj, Type type)
                 : base(Pair.Create(obj, type))
@@ -63,91 +80,66 @@ namespace Xania.ObjectMapper
             }
         }
 
+        private class DependencyMapResult : MapResult
+        {
+            public IMapping Mapping { get; }
+
+            public DependencyMapResult(IPair<object?, Type> key, IMapping mapping) : base(key)
+            {
+                Mapping = mapping;
+            }
+        }
+
         private class ResolvedMapResult : MapResult
         {
             public IMapping Mapping { get; }
             public Action<object?>? SetBackReferences { get; set; }
 
-            public RootMapResult Request { get; }
-
-            public ResolvedMapResult(RootMapResult request, IMapping mapping) : base(request.Key)
+            public ResolvedMapResult(IPair<object?, Type> key, IMapping mapping) : base(key)
             {
-                Request = request;
                 Mapping = mapping;
-            }
-        }
-
-        public MappingResult<T> TryMap<T>(object? obj) => TryMap<T>(obj, typeof(T));
-
-        public MappingResult<object?> TryMap(object? obj, Type targetType) => TryMap<object?>(obj, targetType);
-
-        private MappingResult<T> TryMap<T>(object? obj, Type targetType)
-        {
-            var root = new RootMapResult(obj, targetType);
-            var current = root.Key;
-            try
-            {
-                var option = MapCore(root, ref current);
-                current = root.Key;
-                return option.IsSome ? MappingResult<T>.Success((T)option.Value!) : MappingResult<T>.NoMatch();
-            }
-            catch (Exception error)
-            {
-                return MappingResult<T>.Failure(error as MappingException
-                    ?? new MappingException(current.Item1?.GetType(), current.Item2, error));
             }
         }
 
         public IOption<object?> Map(object? obj, Type targetType)
         {
-            var root = new RootMapResult(obj, targetType);
-            var current = root.Key;
-            return MapCore(root, ref current);
-        }
-
-        private IOption<object?> MapCore(RootMapResult rootMap, ref IPair<object?, Type> current)
-        {
+            // var key = Pair.Create(obj, targetType);
             var cache = new Map<IPair<object?, Type>, object?>();
-            var resolvers = CustomMappingResolvers.Concat(BuildInMappingResolvers).ToArray();
+
             var stack = new Stack<MapResult>();
+            var rootMap = new RootMapResult(obj, targetType);
             stack.Push(rootMap);
 
             while (stack.Count > 0)
             {
                 var curr = stack.Pop();
-                current = curr.Key;
                 if (cache[curr.Key].IsSome || stack.Any(e => Equals(e.Key, curr.Key)))
                     continue;
 
                 if (curr is RootMapResult root)
                 {
-                    if (root.Obj == null)
-                        continue;
-
-                    // Resume at the next resolver only if creation declines this candidate.
-                    IMapping? mapping = null;
-                    while (root.NextResolver < resolvers.Length)
+                    if (root.Obj != null)
                     {
-                        var candidate = resolvers[root.NextResolver++].Resolve(root.Obj);
-                        if (!candidate.IsSome)
-                            continue;
+                        var results =
+                                from r in CustomMappingResolvers.Concat(BuildInMappingResolvers)
+                                from mappable in r.Resolve(root.Obj)
+                                from mapping in mappable.To(root.Type)
+                                select new DependencyMapResult(root.Key, mapping)
+                            ;
 
-                        var match = candidate.Value!.To(root.Type);
-                        if (match.IsSome)
+                        foreach (var result in results)
                         {
-                            mapping = match.Value;
-                            break;
+                            stack.Push(result);
                         }
                     }
-
-                    if (mapping == null)
-                        continue;
-
-                    stack.Push(new ResolvedMapResult(root, mapping));
-                    foreach (var dependency in mapping.Dependencies)
+                }
+                else if (curr is DependencyMapResult dependencyMap)
+                {
+                    stack.Push(new ResolvedMapResult(dependencyMap.Key, dependencyMap.Mapping));
+                    foreach (var dependency in dependencyMap.Mapping.Dependencies)
                     {
                         // A writable back-reference must wait until its ancestor has been created.
-                        if (mapping is ObjectMapping && dependency is PropertyDependency property
+                        if (dependencyMap.Mapping is ObjectMapping && dependency is PropertyDependency property
                             && property.Value != null && !property.Property.IsReadOnly)
                         {
                             var ancestor = stack.OfType<ResolvedMapResult>().FirstOrDefault(pending =>
@@ -156,7 +148,7 @@ namespace Xania.ObjectMapper
                             {
                                 ancestor.SetBackReferences += target =>
                                 {
-                                    var owner = cache[root.Key];
+                                    var owner = cache[dependencyMap.Key];
                                     if (owner.IsSome)
                                         property.SetValue(owner.Value, target);
                                 };
@@ -182,17 +174,57 @@ namespace Xania.ObjectMapper
                         cache.Add(curr.Key, instance.Value);
                         resolved.SetBackReferences?.Invoke(instance.Value);
                     }
-                    else
-                    {
-                        stack.Push(resolved.Request);
-                    }
                 }
                 else
                     throw new NotImplementedException($"Type pattern: {curr.GetType()}");
             }
 
             return cache[rootMap.Key];
+
+
+            //var depResults =
+            //    from mapping in result.Mappings
+            //    let ddd =
+            //        from dep in mapping.Dependencies
+            //        select new DepMapResult()
+            //    select mapping;
+
+            //foreach(var m in result.Mappings)
+            //{
+
+            //}
+
+            //throw new NotSupportedException();
         }
+
+        //public IOption<object> Map2(object obj, Type targetType)
+        //{
+        //    var key = Pair.Create(obj, targetType);
+
+        //    var existing = Cache[key];
+        //    if (existing.IsSome)
+        //        return existing;
+
+        //    var mappings =
+        //            from r in CustomMappingResolvers.Concat(BuildInMappingResolvers)
+        //            from mappable in r.Resolve(obj)
+        //            select mappable.To(targetType)
+        //        ;
+
+        //    var results =
+        //        from option in mappings
+        //        from mapping in option
+        //        let deps =
+        //            from dep in mapping.Dependencies
+        //            let m = Map(dep.Item1, dep.Item2)
+        //            select new KeyValuePair<string, IOption<object>>(dep.Name, m)
+        //        select mapping.Create(new Values(deps));
+
+        //    var result = results.FirstOrDefault();
+        //    Cache.Add(key, result);
+
+        //    return result ?? Option.None();
+        //}
     }
 
     public class ObjectMappingResolver : IMappingResolver

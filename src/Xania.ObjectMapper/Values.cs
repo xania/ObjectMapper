@@ -32,6 +32,6 @@ namespace Xania.ObjectMapper
         }
 
         public static IMap<string, object?> Empty => new Values(Enumerable.Empty<IPair<string, IOption<object?>>>());
-        public IOption<object?> this[string name] => _dict.TryGetValue(name, out var value) ? Option<object?>.Some(value) : Option<object?>.None();
+        public IOption<object?> this[string name] => _dict.TryGetValue(name, out var value) ? value.Some() : Option<object?>.None();
     }
 }

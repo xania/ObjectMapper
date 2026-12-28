@@ -2,62 +2,47 @@ using System;
 
 namespace Xania.ObjectMapper
 {
-    public enum MappingStatus
+    public enum MappingResultStatus
     {
-        NoMatch,
         Success,
+        NoMatch,
         Failure
     }
 
     public sealed class MappingException : Exception
     {
-        public MappingException(Type? sourceType, Type targetType, Exception innerException)
-            : base($"Could not map {sourceType?.ToString() ?? "null"} to {targetType}: {innerException.Message}", innerException)
+        public MappingException(Type? sourceType, Type targetType, string message, Exception? innerException = null)
+            : base($"Could not map {sourceType?.ToString() ?? "null"} to {targetType}: {message}", innerException)
         {
             SourceType = sourceType;
-            TargetType = targetType;
+            TargetType = targetType ?? throw new ArgumentNullException(nameof(targetType));
         }
 
         public Type? SourceType { get; }
         public Type TargetType { get; }
     }
 
-    public readonly struct MappingResult<T>
+    public sealed class MappingResult<T>
     {
         private readonly T? _value;
 
-        private MappingResult(MappingStatus status, T? value, MappingException? error)
+        private MappingResult(MappingResultStatus status, T? value, MappingException? error)
         {
             Status = status;
             _value = value;
             Error = error;
         }
 
-        public MappingStatus Status { get; }
+        public MappingResultStatus Status { get; }
         public MappingException? Error { get; }
-        public T Value => Status == MappingStatus.Success
+
+        public T Value => Status == MappingResultStatus.Success
             ? _value!
-            : throw (Exception?)Error ?? new InvalidOperationException("No mapping matched.");
+            : throw new InvalidOperationException($"A mapping result with status {Status} has no value.");
 
-        public static MappingResult<T> Success(T value) => new(MappingStatus.Success, value, null);
-        public static MappingResult<T> NoMatch() => default;
+        public static MappingResult<T> Success(T value) => new(MappingResultStatus.Success, value, null);
+        public static MappingResult<T> NoMatch() => new(MappingResultStatus.NoMatch, default, null);
         public static MappingResult<T> Failure(MappingException error) =>
-            new(MappingStatus.Failure, default, error ?? throw new ArgumentNullException(nameof(error)));
-
-        public IOption<T> ToOption() => Status == MappingStatus.NoMatch
-            ? Option<T>.None()
-            : Option<T>.Some(Value);
-    }
-
-    public abstract class MappingResolver : IMappingResolver
-    {
-        public abstract MappingResult<IMapping> Resolve(object source, Type targetType);
-
-        IOption<IMappable> IMappingResolver.Resolve(object obj) => new Candidate(this, obj).Some();
-
-        private sealed class Candidate(MappingResolver resolver, object source) : IMappable
-        {
-            public IOption<IMapping> To(Type targetType) => resolver.Resolve(source, targetType).ToOption();
-        }
+            new(MappingResultStatus.Failure, default, error ?? throw new ArgumentNullException(nameof(error)));
     }
 }

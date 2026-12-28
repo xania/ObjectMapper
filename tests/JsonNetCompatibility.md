@@ -44,6 +44,24 @@ the existing [reference member cases][defaults]. The public null results in
 JN02_02 do not establish whether the engine produced a present null or no
 result. No implementation policy is settled by these tests.
 
+## JSON round trips and serialization audit
+
+[#22][22] extends the [#16 inventory][16] and [dictionary baseline][inputs].
+The [paired fixtures][round] check the JSON output and typed values independently.
+Json.NET binds directly. The test adapter buffers JSON as tokens, unwraps them
+to dictionaries, arrays and scalar values, then calls MapTo for construction.
+On write, MapTo projects to plain wire objects or arrays before Json.NET
+encodes them. This isolates source member selection from serializer hooks.
+The adapter covers the listed shapes only. Parsing, escaping, token order,
+stream I/O and Json.NET attributes and conventions belong outside the core.
+
+For the [final audit][23], track unmatched-key capture and re-emission,
+strict rejection, conditional member selection and post-construction hooks
+separately. The tests characterize default mapping and do not prescribe
+support for Json.NET attributes. Compare member selection with [#18][18]
+and hook composition with [#20][20]. JN14_01 exercises transport alone,
+without implying incremental construction by the buffered adapter.
+
 ## Scenarios
 
 | ID | Group and expected outcome | Status | Rationale | Evidence or specification | Follow-up |
@@ -59,7 +77,7 @@ result. No implementation policy is settled by these tests.
 | JN02_02 | Map `"42"` to nullable Int32 42 and root null to null for nullable Int32 and string. | Supported | Checks populated and empty targets that allow null. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L60), [#5 reference target][baseline] | — |
 | JN02_03 | Reject root null for Int32. | Supported | Guards against silently returning zero. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L130), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L178). JsonSerializationException vs NullReferenceException as in [#5][baseline]. | [#13][13], [#23][23] diagnostics |
 | JN03_01 | Map both an object and a dictionary with firstName Ada to FirstName Ada. | — | Checks equivalent member binding across source shapes. | [Mapper inputs][inputs], [guide][guide] | [#18][18] |
-| JN03_02 | Round-trip a named object and an array of two such objects through JSON. Preserve names and order. | — | Checks both adapter directions. | [Guide][guide] | [#22][22] |
+| JN03_02 | Read and write Ada and the ordered pair Ada, Grace. Reverse the pair and round-trip again. | Supported | Detects lost names, elements and reordering in either direction. | [Paired object and array tests][round] | [#22][22] |
 | JN04_01 | Bind text `"7"` to an immutable record's int constructor argument. With an explicit constructor choice, use it over the inferred one and retain the declared optional label when omitted. | — | Checks typed construction without setters. | [Attributes][attrs], [construction brief][18] | [#18][18] |
 | JN05_01 | Under camel case, bind a public field and an explicitly included private member with a custom name. Leave an ignored property untouched and expose the result via a read-only getter. | — | Tests visibility and explicit naming precedence. | [Attributes][attrs], [resolver][resolver] | [#18][18] |
 | JN06_01 | Map nested arrays of `["2","1"]` into dictionary values typed as IList of int. Preserve the key and order `[2,1]`. | — | Tests nested element conversion and interface construction. | [Guide][guide] | [#19][19] |
@@ -70,11 +88,15 @@ result. No implementation policy is settled by these tests.
 | JN10_01 | Register two ordered local matches above a parent match. Select the first local match and still resolve the parent match in the parent and an unmodified sibling. | — | Checks resolver order and scope isolation. | [Resolver][resolver], [scope rules][3] | [#20][20] |
 | JN11_01 | Map a root with two links to one child and a back-reference. Both links must point to the same mapped child and its parent must be the mapped root. | — | Requires identity within one operation. Configure reference preservation on the JSON side. | [Mapper cycle][cycle], [identity policy][3] | [#21][21] |
 | JN11_02 | Under an explicit ignore-loop policy, omit the back-edge and keep the child. | — | Separates loop handling from identity preservation. | [Settings][settings] | [#21][21] |
-| JN12_01 | Capture unknown key extra in extension data and write it back. Omit a conditionally excluded field and invoke the post-read callback once. | — | Checks data retention and callback timing. | [Attributes][attrs], [resolver][resolver] | [#22][22] |
+| JN12_01 | Capture extra = keep, emit it at the top level, omit disabled Detail (JN12_03) and invoke the post-read callback once with Name = Ada. | Missing | Checks retention and callback timing independently of ordinary binding. | [Characterization][round]. Json.NET fills JsonExtensionData and invokes OnDeserialized once. MapTo binds Ada, leaves Extras empty and makes zero calls. The wire projection emits only Name. | [#23][23] capture and hooks |
+| JN12_02 | With no extension bag, ignore extra by default and reject it under a strict policy. | Partially supported | Distinguishes tolerant binding from schema validation. | [Pair and strict reference][round]. Both retain only Ada. MissingMemberHandling.Error throws JsonSerializationException for the same input. MapTo accepts it and exposes no equivalent strict setting. | [#23][23] unknown keys |
+| JN12_03 | Write Detail when Enabled is true and omit it when false. | Partially supported | Checks both branches of a source predicate. | [Pair and characterization][round]. Both emit visible. Json.NET honors ShouldSerializeDetail and emits {} when disabled. MapTo copies hidden into the wire object. | [#18][18], [#23][23] selection |
 | JN13_01 | Populate an existing person with a new first name. Keep the instance and omitted last name. For new objects only, invoke a configured factory once. | — | Distinguishes update from construction. | [Settings][settings], [converter][converter] | [#19][19], [#18][18] |
 | JN13_02 | Reject invalid integer text in child.age and identify the failing member in the diagnostic. | — | Makes nested validation failures actionable. | [Settings][settings], [mapper failures][errors] | [#23][23] |
-| JN14_01 | Stream an array containing a string with a quote. Write valid escaping and read the original string back in order. | Adapter-specific | Token reading, escaping and writing belong to the JSON adapter. | [Guide][guide], [transport brief][22] | [#22][22] |
+| JN14_01 | Stream a"b followed by end in an array. Escape the quote and recover both strings in order. | Adapter-specific | Token boundaries, escaping and stream reads and writes belong to transport. | [JsonTextWriter and JsonTextReader test][round] checks encoded text through end of input. | [#22][22] |
 
+[round]: Xania.ObjectMapper.Tests/JsonRoundTripTests.cs
+[16]: https://github.com/xania/ObjectMapper/issues/16
 [pair]: Xania.ObjectMapper.Tests/ConversionTests.cs#L8
 [baseline]: Xania.ObjectMapper.Tests/MappingTests.cs
 [errors]: Xania.ObjectMapper.Tests/MappingTests.cs#L197-L208

@@ -5,85 +5,93 @@ namespace Xania.ObjectMapper.Tests
 {
     public class MappingResultTests
     {
-        private sealed class Resolver(Func<object, Type, MappingResult<IMapping>> resolve) : MappingResolver
-        {
-            public override MappingResult<IMapping> Resolve(object source, Type targetType) => resolve(source, targetType);
-        }
-
-        private sealed class Target
-        {
-            public string? Name { get; set; } = "initial";
-            public int Count { get; set; }
-        }
-
         [Test]
-        public void SuccessfulNullStopsResolutionAndSurvivesDependencyLookup()
+        public void SuccessfulNullIsDistinctFromNoMatch()
         {
-            var mapper = new Mapper(new Resolver((_, type) => type == typeof(string)
-                ? MappingResult<IMapping>.Success(new TerminalMapping(null))
-                : MappingResult<IMapping>.NoMatch()));
-
-            var result = mapper.TryMap<string?>("input");
-            Assert.That(result.Status, Is.EqualTo(MappingStatus.Success));
+            var result = MappingResult<string?>.Success(null);
+            Assert.That(result.Status, Is.EqualTo(MappingResultStatus.Success));
             Assert.That(result.Value, Is.Null);
-            Assert.That(mapper.TryMap<Target>(new { Name = "input" }).Value.Name, Is.Null);
+            Assert.That(result.Error, Is.Null);
         }
 
         [Test]
-        public void DeclinesContinueToSuccessfulDefault()
+        public void SuccessfulDefaultValueIsDistinctFromNoMatch()
         {
-            var declined = new GenericMapping(_ => Option<object?>.None(), Array.Empty<IDependency>());
-            var mapper = new Mapper(
-                new Resolver((_, _) => MappingResult<IMapping>.NoMatch()),
-                new Resolver((_, _) => MappingResult<IMapping>.Success(declined)));
-
-            var result = mapper.TryMap<int>("0");
-            Assert.That(result.Status, Is.EqualTo(MappingStatus.Success));
+            var result = MappingResult<int>.Success(default);
+            Assert.That(result.Status, Is.EqualTo(MappingResultStatus.Success));
             Assert.That(result.Value, Is.Zero);
             Assert.That(result.Error, Is.Null);
         }
 
         [Test]
-        public void UnsupportedTargetHasNeitherValueNorError()
+        public void NoMatchHasNeitherValueNorError()
         {
-            var result = Mapper.Default.TryMap<IDisposable>(new object());
-            Assert.That(result.Status, Is.EqualTo(MappingStatus.NoMatch));
+            var result = MappingResult<int>.NoMatch();
+            Assert.That(result.Status, Is.EqualTo(MappingResultStatus.NoMatch));
             Assert.That(result.Error, Is.Null);
             Assert.Throws<InvalidOperationException>(() => _ = result.Value);
         }
 
         [Test]
-        public void NestedFailureIdentifiesTheFailingConversion()
+        public void FailurePreservesDiagnosticsAndCause()
         {
-            var result = Mapper.Default.TryMap(new { Count = "invalid" }, typeof(Target));
-            Assert.That(result.Status, Is.EqualTo(MappingStatus.Failure));
-            Assert.That(result.Error?.SourceType, Is.EqualTo(typeof(string)));
-            Assert.That(result.Error?.TargetType, Is.EqualTo(typeof(int)));
-            Assert.That(result.Error?.Message, Does.Contain("System.String").And.Contain("System.Int32"));
-            Assert.That(result.Error?.InnerException, Is.TypeOf<FormatException>());
-            Assert.That(Assert.Throws<MappingException>(() => _ = result.Value), Is.SameAs(result.Error));
+            var cause = new FormatException("Invalid integer.");
+            var error = new MappingException(typeof(string), typeof(int), "Invalid integer.", cause);
+            var result = MappingResult<int>.Failure(error);
+
+            Assert.That(result.Status, Is.EqualTo(MappingResultStatus.Failure));
+            Assert.That(result.Error, Is.SameAs(error));
+            Assert.That(error.SourceType, Is.EqualTo(typeof(string)));
+            Assert.That(error.TargetType, Is.EqualTo(typeof(int)));
+            Assert.That(error.Message, Does.Contain("System.String").And.Contain("System.Int32").And.Contain("Invalid integer."));
+            Assert.That(error.InnerException, Is.SameAs(cause));
+            Assert.Throws<InvalidOperationException>(() => _ = result.Value);
         }
 
         [Test]
-        public void ExplicitFailureStopsBeforeAnotherResolverCanSucceed()
+        public void FailureMayHaveNoUnderlyingException()
         {
-            var cause = new InvalidOperationException("Rejected");
-            var error = new MappingException(typeof(string), typeof(int), cause);
-            var calls = 0;
-            var mapper = new Mapper(
-                new Resolver((_, _) => MappingResult<IMapping>.Failure(error)),
-                new Resolver((_, _) =>
-                {
-                    calls++;
-                    return MappingResult<IMapping>.Success(new TerminalMapping(1));
-                }));
+            var error = new MappingException(null, typeof(int), "Null is not an integer.");
+            var result = MappingResult<int>.Failure(error);
 
-            var result = mapper.TryMap<int>("42");
-            Assert.That(result.Status, Is.EqualTo(MappingStatus.Failure));
+            Assert.That(result.Status, Is.EqualTo(MappingResultStatus.Failure));
             Assert.That(result.Error, Is.SameAs(error));
-            Assert.That(result.Error?.InnerException, Is.SameAs(cause));
-            Assert.That(Assert.Throws<MappingException>(() => mapper.MapTo<int>("42")), Is.SameAs(error));
-            Assert.That(calls, Is.Zero);
+            Assert.That(error.SourceType, Is.Null);
+            Assert.That(error.TargetType, Is.EqualTo(typeof(int)));
+            Assert.That(error.Message, Does.Contain("null").And.Contain("System.Int32"));
+            Assert.That(error.InnerException, Is.Null);
+        }
+
+        [Test]
+        public void FailureRejectsNullError()
+        {
+            Assert.Throws<ArgumentNullException>(() => MappingResult<int>.Failure(null!));
+        }
+
+        // The resolver traversal itself is migrated in subsequent issues. This
+        // focused sequence demonstrates the distinction the new contract enables.
+        private static MappingResult<T> FirstMatch<T>(MappingResult<T> first, Func<MappingResult<T>> fallback) =>
+            first.Status == MappingResultStatus.NoMatch ? fallback() : first;
+
+        [Test]
+        public void NoMatchAloneContinuesToFallback()
+        {
+            var fallbackCalls = 0;
+            var success = MappingResult<string?>.Success(null);
+            var error = new MappingException(typeof(string), typeof(string), "Rejected.");
+            var failure = MappingResult<string?>.Failure(error);
+
+            MappingResult<string?> Fallback()
+            {
+                fallbackCalls++;
+                return MappingResult<string?>.Success("fallback");
+            }
+
+            Assert.That(FirstMatch(success, Fallback), Is.SameAs(success));
+            Assert.That(FirstMatch(failure, Fallback), Is.SameAs(failure));
+            Assert.That(fallbackCalls, Is.Zero);
+            Assert.That(FirstMatch(MappingResult<string?>.NoMatch(), Fallback).Value, Is.EqualTo("fallback"));
+            Assert.That(fallbackCalls, Is.EqualTo(1));
         }
     }
 }
