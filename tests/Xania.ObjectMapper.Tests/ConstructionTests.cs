@@ -105,6 +105,8 @@ namespace Xania.ObjectMapper.Tests
             {
                 NamingStrategy = new CamelCaseNamingStrategy { OverrideSpecifiedNames = false }
             };
+            var contract = (JsonObjectContract)resolver.ResolveContract(typeof(Profile));
+            Assert.That(contract.Properties.Single(p => p.UnderlyingName == "Code").PropertyName, Is.EqualTo("Alias_ID"));
             var settings = new JsonSerializerSettings { ContractResolver = resolver };
             var reference = JsonConvert.DeserializeObject<Profile>(JsonConvert.SerializeObject(source), settings);
             Assert.That(reference?.FirstName, Is.EqualTo("Ada"));
@@ -144,7 +146,7 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
-        public void JN13_01_FactoryRunsOnceForNewProduct()
+        public void JN13_04_FactoryRunsOnceForNewProduct()
         {
             var calls = 0;
             Product Create()
