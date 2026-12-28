@@ -45,6 +45,6 @@ namespace Xania.ObjectMapper
         }
 
         public IOption<TValue> this[TKey name] =>
-            _values.TryGetValue(name, out var value) ? value.Some() : Option<TValue>.None();
+            _values.TryGetValue(name, out var value) ? Option<TValue>.Some(value) : Option<TValue>.None();
     }
 }

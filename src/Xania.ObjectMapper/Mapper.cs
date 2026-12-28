@@ -164,7 +164,7 @@ namespace Xania.ObjectMapper
                 {
                     var deps =
                         from dep in resolved.Mapping.Dependencies
-                        let key = Pair.Create(dep.Item1, dep.Item2)
+                        let key = Pair.Create(dep.Value, dep.TargetType)
                         let value = cache[key]
                         select Pair.Create(dep.Name, value);
 
@@ -421,15 +421,9 @@ namespace Xania.ObjectMapper
         public EnumerableMapping(IEnumerable obj, Type elementType)
         {
             _elementType = elementType;
-            Dependencies = (
-                from item in obj.OfType<object>()
-                select new GenericDependency
-                {
-                    Name = Guid.NewGuid().ToString(),
-                    Value = item,
-                    TargetType = elementType
-                }
-            ).ToArray();
+            Dependencies = obj.OfType<object>()
+                .Select((item, index) => new Dependency(index.ToString(System.Globalization.CultureInfo.InvariantCulture), item, elementType))
+                .ToList().AsReadOnly();
         }
 
         public IEnumerable<IDependency> Dependencies { get; }
