@@ -39,7 +39,11 @@ namespace Xania.ObjectMapper.Tests
             var typeName = typeof(Cat).AssemblyQualifiedName ?? throw new InvalidOperationException();
             foreach (var kind in new[] { "unknown", "cat", typeName })
             {
-                var error = Assert.Throws<InvalidOperationException>(() => Map(new Input(kind), target));
+                void MapAnimal() => Map(new Input(kind), target);
+                var error = this is ObjectMapperPolymorphismTests
+                    ? Assert.Throws<MappingException>(MapAnimal)?.InnerException
+                    : Assert.Throws<InvalidOperationException>(MapAnimal);
+                Assert.That(error, Is.TypeOf<InvalidOperationException>());
                 Assert.That(error?.Message, Is.EqualTo("Unapproved animal"));
             }
         }

@@ -289,14 +289,14 @@ namespace Xania.ObjectMapper.Tests
         {
             var source = Groups();
             Action map = () => source.MapTo<Dictionary<string, IList<int>>>();
-            Assert.Throws<InvalidCastException>(map);
+            Assert.That(Assert.Throws<MappingException>(map)?.InnerException, Is.TypeOf<InvalidCastException>());
         }
 
         [Test]
         public void JN06_06_CannotCastArrayToConcreteList()
         {
             Action map = () => new[] { "2", "1", "2" }.MapTo<List<int>>();
-            Assert.Throws<InvalidCastException>(map);
+            Assert.That(Assert.Throws<MappingException>(map)?.InnerException, Is.TypeOf<InvalidCastException>());
         }
 
         [Test]
@@ -334,8 +334,8 @@ namespace Xania.ObjectMapper.Tests
         [Test]
         public void JN01_02_RejectsOverflowAndMalformedText()
         {
-            Assert.Throws<OverflowException>(() => ConvertTo<byte>(256));
-            Assert.Throws<FormatException>(() => ConvertTo<int>("abc"));
+            Assert.That(Assert.Throws<MappingException>(() => ConvertTo<byte>(256))?.InnerException, Is.TypeOf<OverflowException>());
+            Assert.That(Assert.Throws<MappingException>(() => ConvertTo<int>("abc"))?.InnerException, Is.TypeOf<FormatException>());
         }
 
         [Test]
@@ -361,9 +361,9 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
-        public void JN02_03_NullForInt32FailsDuringCast()
+        public void JN02_03_NullForInt32FailsWithMappingException()
         {
-            Assert.Throws<NullReferenceException>(() => ConvertTo<int>(null));
+            Assert.Throws<MappingException>(() => ConvertTo<int>(null));
         }
     }
 }
