@@ -39,10 +39,11 @@ references Newtonsoft.Json, [pinned to 13.0.4](../Directory.Packages.props).
 A rejection below means the operation throws. Exception types and diagnostic
 quality are separate observations. For [#23][23], carry forward explicit date
 formatting (JN01_04), clearing initialized members and validating required
-members (JN02_01). Review the null cast in JN02_03 with [#13][13] alongside
-the existing [reference member cases][defaults]. The public null results in
-JN02_02 do not establish whether the engine produced a present null or no
-result. No implementation policy is settled by these tests.
+members (JN02_01). The earlier null cast in JN02_03 and the ambiguous public
+null results in JN02_02 describe behavior before issue #37. For compatible
+targets in JN02_02, `Map` reports `Success(null)` for root null and `MapTo`
+returns null. For the non-nullable target in JN02_03, `Map` reports `Failure`
+and `MapTo` throws `MappingException`.
 
 ## JSON round trips and serialization audit
 
