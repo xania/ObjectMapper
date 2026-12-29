@@ -156,16 +156,16 @@ namespace Xania.ObjectMapper
                 {
                     if (root.Obj != null)
                     {
-                        var results =
-                                from r in CustomMappingResolvers.Concat(BuildInMappingResolvers)
-                                from mappable in r.Resolve(root.Obj)
-                                from mapping in mappable.To(root.Type)
-                                select new DependencyMapResult(root.Key, mapping)
-                            ;
-
-                        foreach (var result in results)
+                        var configured = FindMappings(root.Obj, root.Type, CustomMappingResolvers).FirstOrDefault();
+                        if (configured != null)
                         {
-                            stack.Push(result);
+                            stack.Push(new DependencyMapResult(root.Key, configured));
+                            continue;
+                        }
+
+                        foreach (var mapping in FindMappings(root.Obj, root.Type, BuildInMappingResolvers))
+                        {
+                            stack.Push(new DependencyMapResult(root.Key, mapping));
                         }
                     }
                 }
@@ -231,6 +231,14 @@ namespace Xania.ObjectMapper
             //}
 
             //throw new NotSupportedException();
+        }
+
+        private static IEnumerable<IMapping> FindMappings(object source, Type targetType, IEnumerable<IMappingResolver> resolvers)
+        {
+            return from resolver in resolvers
+                   from mappable in resolver.Resolve(source)
+                   from mapping in mappable.To(targetType)
+                   select mapping;
         }
 
         //public IOption<object> Map2(object obj, Type targetType)
@@ -392,11 +400,7 @@ namespace Xania.ObjectMapper
 
         public IOption<object?> Create(IMap<string, object?> values)
         {
-            var option = values["obj"];
-            if (option.IsSome)
-                return option;
-
-            return Option<object?>.Some(null);
+            return values["obj"];
         }
     }
 

@@ -7,14 +7,14 @@ namespace Xania.ObjectMapper.Tests
     {
         private interface ITarget { }
 
-        private sealed class Resolver : IMappingResolver, IMappable
+        private sealed class Resolver(IMapping? nullableMapping = null) : IMappingResolver, IMappable
         {
             public IOption<IMappable> Resolve(object obj) => this.Some();
 
             public IOption<IMapping> To(Type targetType) => targetType == typeof(string)
                 ? new TerminalMapping("configured").Some()
                 : targetType == typeof(int?)
-                    ? new TerminalMapping(null).Some()
+                    ? (nullableMapping ?? new TerminalMapping(null)).Some()
                     : Option<IMapping>.None();
         }
 
@@ -38,19 +38,49 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
-        public void CompatibleNullSourcesAndResolverResultsAreSuccesses()
+        public void CompatibleNullSourcesAreSuccesses()
         {
             object? source = null;
             Assert.That(source.Map<string>().Value, Is.Null);
             Assert.That(source.Map(typeof(string)).Value, Is.Null);
             Assert.That(source.MapTo<string>(), Is.Null);
             Assert.That(source.MapTo(typeof(string)), Is.Null);
+        }
 
+        [TestCase("42")]
+        [TestCase("abc")]
+        public void ConfiguredNullTakesPrecedenceOverBuiltInConversion(string source)
+        {
             var mapper = new Mapper(new Resolver());
-            Assert.That(mapper.Map<int?>("42").Value, Is.Null);
-            Assert.That(mapper.Map("42", typeof(int?)).Value, Is.Null);
-            Assert.That(mapper.MapTo<int?>("42"), Is.Null);
-            Assert.That(mapper.MapTo("42", typeof(int?)), Is.Null);
+            var generic = mapper.Map<int?>(source);
+            var runtime = mapper.Map(source, typeof(int?));
+            Assert.That(generic.Status, Is.EqualTo(MappingResultStatus.Success));
+            Assert.That(runtime.Status, Is.EqualTo(MappingResultStatus.Success));
+            Assert.That(generic.Value, Is.Null);
+            Assert.That(runtime.Value, Is.Null);
+            Assert.That(mapper.MapTo<int?>(source), Is.Null);
+            Assert.That(mapper.MapTo(source, typeof(int?)), Is.Null);
+        }
+
+        [Test]
+        public void NullableTargetPreservesUnderlyingNoMatch()
+        {
+            var source = new object();
+            Assert.That(source.Map<DayOfWeek?>().Status, Is.EqualTo(MappingResultStatus.NoMatch));
+            Assert.That(source.Map(typeof(DayOfWeek?)).Status, Is.EqualTo(MappingResultStatus.NoMatch));
+            Assert.Throws<MappingException>(() => source.MapTo<DayOfWeek?>());
+            Assert.Throws<MappingException>(() => source.MapTo(typeof(DayOfWeek?)));
+        }
+
+        [Test]
+        public void ConfiguredMappingFailureStopsFallback()
+        {
+            var cause = new InvalidOperationException("Configured mapping failed.");
+            var failing = new GenericMapping(_ => throw cause, []);
+            var mapper = new Mapper(new Resolver(failing));
+            var result = mapper.Map<int?>("42");
+            Assert.That(result.Status, Is.EqualTo(MappingResultStatus.Failure));
+            Assert.That(result.Error?.InnerException, Is.SameAs(cause));
         }
 
         [TestCase(false)]

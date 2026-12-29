@@ -28,6 +28,9 @@ Issue #13 tracks the circular-reference defect. Only this baseline accepts the f
   former null dereference. Null member handling remains unchanged.
 - A missing mapping yields `NoMatch`. Both `MapTo` forms now throw
   `MappingException` even for reference types that previously returned null.
+  A nullable target also preserves `NoMatch` from its underlying type.
+- A configured mapping that accepts the input takes precedence over built-in
+  conversion, including when the configured mapping returns null.
 - Conversion, construction, resolver and incompatible result errors yield
   `Failure`. `MapTo` throws the mapping error with the original exception
   available as `InnerException` when wrapped.
