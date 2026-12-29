@@ -56,6 +56,16 @@ failure. A null source succeeds for reference and nullable targets and
 fails for non-nullable value types. Both `MapTo` forms return the successful
 value or throw `MappingException`. See the [migration notes](tests/MappingBaseline.md#entry-point-changes-in-37).
 
+Use `Mapper.Default.Populate(source, destination)` to update an existing
+object and receive a `MappingResult` for that instance. Only selected members
+are updated. A configured `ObjectMapping` supplies the member selection.
+A selected custom mapping without an `ObjectMapping` member plan yields
+`NoMatch` for Populate. A selected null clears a nullable or reference member, and a
+conversion failure leaves the existing destination untouched. Exceptions
+from property setters can still occur after earlier assignments.
+`MappingException.Path` identifies the failing input member or collection
+element. It is empty for a failure at the root.
+
 The following cases use the null-forgiving operator.
 
 - Object initializers supply `PropertyDependency.Property` and
@@ -63,6 +73,3 @@ The following cases use the null-forgiving operator.
 - After an `IsSome` check, the payload has the declared generic type, which
   can itself allow null. The option array helper always supplies an array
   on success.
-- The `Some()` extension preserves its existing null dereference for null
-  inputs. The separate `Option<object?>.Some(null)` factory can represent
-  a present null.

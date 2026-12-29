@@ -8,8 +8,8 @@ namespace Xania.ObjectMapper
     {
         public static IOption<T> Some<T>(this T element)
         {
-            var elementType = element!.GetType();
-            if (elementType.IsGenericType && elementType.GetGenericTypeDefinition() == typeof(Option<>))
+            var elementType = element?.GetType();
+            if (elementType != null && elementType.IsGenericType && elementType.GetGenericTypeDefinition() == typeof(Option<>))
                 throw new InvalidOperationException();
 
             return Option<T>.Some(element);

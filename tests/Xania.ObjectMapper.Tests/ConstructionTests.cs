@@ -72,11 +72,16 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
-        public void JN04_01_OmittedOptionalArgumentProducesNoMapping()
+        public void JN04_01_OmittedOptionalArgumentUsesDefaultAndExplicitNullClears()
         {
-            var error = Assert.Throws<MappingException>(() => MapTicket(new Dictionary<string, object?> { ["id"] = "7" }));
-            Assert.That(error?.TargetType, Is.EqualTo(typeof(Ticket)));
-            Assert.That(error?.InnerException, Is.Null);
+            var source = new Dictionary<string, object?> { ["id"] = "7" };
+            Assert.That(MapTicket(source)?.Label, Is.EqualTo("standard"));
+            source["label"] = null;
+            Assert.That(MapTicket(source)?.Label, Is.Null);
+            source["id"] = null;
+            var error = Assert.Throws<MappingException>(() => MapTicket(source));
+            Assert.That(error?.Path, Is.EqualTo("id"));
+            Assert.That(error?.InnerException, Is.TypeOf<InvalidCastException>());
         }
 
         private sealed class Profile

@@ -31,22 +31,14 @@ namespace Xania.ObjectMapper
             Ctor = ctor;
 
             var keyValuePairs = pairs as KeyValuePair<string, object?>[] ?? pairs.ToArray();
-            var propertyMappings =
-                from sourceKvp in keyValuePairs
-                from PropertyDescriptor targetProp in TypeDescriptor.GetProperties(targetType)
-                let excludes = ctor.GetParameters().ToLookup(e => e.Name, StringComparer.InvariantCultureIgnoreCase)
-                where targetProp.Name.Equals(sourceKvp.Key, StringComparison.InvariantCultureIgnoreCase)
-                    && !excludes.Contains(targetProp.Name)
-                select new PropertyDependency
-                {
-                    Value = sourceKvp.Value,
-                    Property = targetProp
-                };
+            var parameters = ctor.GetParameters();
+            var excludes = parameters.ToLookup(p => p.Name, StringComparer.InvariantCultureIgnoreCase);
+            var propertyMappings = SelectProperties(keyValuePairs, targetType).Where(p => !excludes.Contains(p.Name));
 
             var parameterMappings =
                 from sourceKvp in keyValuePairs
-                from targetPar in ctor.GetParameters()
-                where targetPar.Name.Equals(sourceKvp.Key, StringComparison.InvariantCultureIgnoreCase)
+                from targetPar in parameters
+                where string.Equals(targetPar.Name, sourceKvp.Key, StringComparison.InvariantCultureIgnoreCase)
                 select new GenericDependency
                 {
                     Name = targetPar.Name,
@@ -54,7 +46,33 @@ namespace Xania.ObjectMapper
                     TargetType = targetPar.ParameterType
                 };
 
-            Dependencies = propertyMappings.OfType<IDependency>().Concat(parameterMappings);
+            Dependencies = propertyMappings.Cast<IDependency>().Concat(parameterMappings).ToArray();
+        }
+
+        internal static IEnumerable<PropertyDependency> SelectProperties(
+            IEnumerable<KeyValuePair<string, object?>> pairs, Type targetType)
+        {
+            var properties = TypeDescriptor.GetProperties(targetType);
+            return from source in pairs
+                   from PropertyDescriptor property in properties
+                   where property.Name.Equals(source.Key, StringComparison.InvariantCultureIgnoreCase)
+                   select new PropertyDependency { Value = source.Value, Property = property, SourceName = source.Key };
+        }
+
+        internal static IEnumerable<(PropertyDependency Property, object? Value)> PrepareProperties(
+            IEnumerable<IDependency> dependencies, IMap<string, object?> values)
+        {
+            return (from property in dependencies.OfType<PropertyDependency>()
+                    let value = values[property.Name]
+                    where value.IsSome
+                    select (property, value.Value)).ToArray();
+        }
+
+        internal static void ApplyProperties(object instance,
+            IEnumerable<(PropertyDependency Property, object? Value)> updates)
+        {
+            foreach (var update in updates)
+                update.Property.SetValue(instance, update.Value);
         }
 
         public Type TargetType { get; }
@@ -63,17 +81,18 @@ namespace Xania.ObjectMapper
 
         public IOption<object?> Create(IMap<string, object?> values)
         {
-            var parameters = Ctor.GetParameters().Select(p => values[p.Name]).ToArray();
+            var parameters = Ctor.GetParameters().Select(p =>
+            {
+                var value = values[p.Name];
+                return !value.IsSome && p.HasDefaultValue && !Dependencies.Any(d => d.Name == p.Name)
+                    ? Option<object?>.Some(p.DefaultValue)
+                    : value;
+            }).ToArray();
             if (!parameters.IsSome)
                 return Option<object?>.None();
 
             var instance = Ctor.Invoke(parameters.Value);
-            foreach (var p in Dependencies.OfType<PropertyDependency>())
-            {
-                var propOption = values[p.Name];
-                if (propOption.IsSome)
-                    p.SetValue(instance, propOption.Value);
-            }
+            ApplyProperties(instance, PrepareProperties(Dependencies, values));
 
             return instance.Some();
         }

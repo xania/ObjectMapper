@@ -25,7 +25,7 @@ Issue #13 tracks the circular-reference defect. Only this baseline accepts the f
   contract applies to `Mapper.Map<T>(source)`.
 - A compatible null succeeds. A null source for a non-nullable value type
   yields `Failure` and `MapTo` throws `MappingException` in place of the
-  former null dereference. Null member handling remains unchanged.
+  former null dereference. #13 extends this behavior to selected members and elements.
 - A missing mapping yields `NoMatch`. Both `MapTo` forms now throw
   `MappingException` even for reference types that previously returned null.
   A nullable target also preserves `NoMatch` from its underlying type.
@@ -34,6 +34,23 @@ Issue #13 tracks the circular-reference defect. Only this baseline accepts the f
 - Conversion, construction, resolver and incompatible result errors yield
   `Failure`. `MapTo` throws the mapping error with the original exception
   available as `InnerException` when wrapped.
+
+## Compatibility changes in #13
+
+- The `Some()` extension and option projections can carry a present null.
+- An omitted or unselected property retains its initializer or existing value.
+  A selected null clears a reference or nullable member and fails for a
+  non-nullable value. An omitted optional argument uses its declared default.
+- Collection conversions keep nulls at their original indexes for compatible
+  element types. Non-nullable elements reject null with a path such as `Items[1]`.
+- A selected value with no matching conversion reports a failure at its
+  member or element. A missing mapping at the root still yields `NoMatch`.
+- Populate prepares selected updates before applying them. The destination
+  stays unchanged on conversion or preparation failure. Setters and collection
+  operations can have side effects once application begins.
+- The original circular identity assertions now pass. The compatibility
+  matrix tracks dictionary and concrete list construction, value-equality
+  aliasing, and writable child reuse as separate work.
 
 ## Reproduction
 

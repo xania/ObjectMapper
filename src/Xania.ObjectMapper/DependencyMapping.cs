@@ -9,42 +9,45 @@ namespace Xania.ObjectMapper
     {
         public object? Value { get; set; }
         public PropertyDescriptor Property { get; set; } = null!;
+        internal string? SourceName { get; set; }
 
         public string Name => Property.Name;
         public Type TargetType => Property.PropertyType;
 
         public void SetValue(object? instance, object? value)
         {
-            if (Property.IsReadOnly)
-            {
-                var collection = Property.GetValue(instance);
-                if (collection != null && value is IEnumerable enumerable)
+            var assignment = PrepareAssignment(instance, value);
+            assignment();
+        }
+
+        internal Action PrepareAssignment(object? instance, object? value)
+        {
+            if (!Property.IsReadOnly)
+                return () => Property.SetValue(instance, value);
+
+            var collection = Property.GetValue(instance);
+            if (collection == null || value is not IEnumerable enumerable)
+                throw new InvalidOperationException("read only");
+
+            var additions = (
+                from object? element in enumerable
+                let addMethod = TargetType.GetMethods().SingleOrDefault(method =>
                 {
-                    foreach (var element in enumerable)
-                    {
-                        var elementType = element.GetType();
-                        var addMethods =
-                            from m in TargetType.GetMethods()
-                            let parameters = m.GetParameters()
-                                .SingleOrDefault(p => p.ParameterType.IsAssignableFrom(elementType))
-                            where parameters != null &&
-                                  m.Name.Equals("Add", StringComparison.CurrentCultureIgnoreCase)
-                            select m
-                            ;
-                        var addMethod = addMethods.SingleOrDefault();
-                        if (addMethod != null)
-                        {
-                            addMethod.Invoke(collection, new[] { element });
-                        }
-                    }
-                }
-                else
-                    throw new InvalidOperationException("read only");
-            }
-            else
+                    var parameters = method.GetParameters();
+                    return parameters.Length == 1
+                        && method.Name.Equals("Add", StringComparison.CurrentCultureIgnoreCase)
+                        && (element != null
+                            ? parameters[0].ParameterType.IsInstanceOfType(element)
+                            : Mapper.AcceptsNull(parameters[0].ParameterType));
+                })
+                where addMethod != null
+                select (Method: addMethod, Element: element)).ToArray();
+
+            return () =>
             {
-                Property.SetValue(instance, value);
-            }
+                foreach (var addition in additions)
+                    addition.Method.Invoke(collection, new[] { addition.Element });
+            };
         }
 
         public object? Item1 => Value;

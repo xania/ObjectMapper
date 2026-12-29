@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -94,6 +94,7 @@ namespace Xania.ObjectMapper
         {
             public IMapping Mapping { get; }
             public Action<object?>? SetBackReferences { get; set; }
+            public HashSet<IDependency> DeferredDependencies { get; } = new HashSet<IDependency>();
 
             public ResolvedMapResult(IPair<object?, Type> key, IMapping mapping) : base(key)
             {
@@ -112,20 +113,11 @@ namespace Xania.ObjectMapper
 
             try
             {
-                var option = obj == null ? Option<object?>.Some(null) : Resolve(obj, targetType);
+                var option = Resolve(obj, targetType);
                 if (!option.IsSome)
                     return MappingResult<T?>.NoMatch();
 
-                var value = option.Value;
-                if (value == null)
-                {
-                    if (targetType.IsValueType && Nullable.GetUnderlyingType(targetType) == null)
-                        return MappingResult<T?>.Failure(new MappingException(obj?.GetType(), targetType, "The target cannot accept null."));
-                }
-                else if (!targetType.IsInstanceOfType(value))
-                    throw new InvalidCastException($"The mapping returned {value.GetType()} instead of {targetType}.");
-
-                return MappingResult<T?>.Success((T?)value);
+                return MappingResult<T?>.Success((T?)option.Value);
             }
             catch (MappingException error)
             {
@@ -137,82 +129,152 @@ namespace Xania.ObjectMapper
             }
         }
 
-        private IOption<object?> Resolve(object obj, Type targetType)
+        /// <summary>Converts selected members before applying changes to an existing destination.</summary>
+        public MappingResult<T> Populate<T>(object source, T destination) where T : class
         {
-            // var key = Pair.Create(obj, targetType);
+            if (source == null)
+                throw new ArgumentNullException(nameof(source));
+            if (destination == null)
+                throw new ArgumentNullException(nameof(destination));
+
+            var targetType = destination.GetType();
+            try
+            {
+                var configured = FindMappings(source, targetType, CustomMappingResolvers).FirstOrDefault();
+                if (configured != null && configured is not ObjectMapping)
+                    return MappingResult<T>.NoMatch();
+
+                var properties = configured == null
+                    ? ObjectMapping.SelectProperties(MappableObject.GetSourceValues(source), targetType).ToArray()
+                    : configured.Dependencies.OfType<PropertyDependency>().ToArray();
+                var update = new GenericMapping(values =>
+                {
+                    var prepared = ObjectMapping.PrepareProperties(properties, values);
+                    var assignments = prepared.Select(p => p.Property.PrepareAssignment(destination, p.Value)).ToArray();
+                    foreach (var assignment in assignments)
+                        assignment();
+
+                    return Option<object?>.Some(destination);
+                }, properties);
+
+                Resolve(source, targetType, update);
+                return MappingResult<T>.Success(destination);
+            }
+            catch (MappingException error)
+            {
+                return MappingResult<T>.Failure(error);
+            }
+            catch (Exception error)
+            {
+                return MappingResult<T>.Failure(new MappingException(source.GetType(), targetType, error.Message, error));
+            }
+        }
+
+        internal static bool AcceptsNull(Type type) => !type.IsValueType || Nullable.GetUnderlyingType(type) != null;
+
+        private static void ValidateValue(object? value, Type targetType)
+        {
+            if (value == null && !AcceptsNull(targetType))
+                throw new InvalidCastException("The target cannot accept null.");
+            if (value != null && !targetType.IsInstanceOfType(value))
+                throw new InvalidCastException($"The mapping returned {value.GetType()} instead of {targetType}.");
+        }
+
+        private static string DependencyPath(string path, IMapping mapping, IDependency dependency)
+        {
+            if (mapping is NullableMapping)
+                return path;
+
+            var name = dependency is PropertyDependency property ? property.SourceName ?? property.Name : dependency.Name;
+            return path.Length == 0 || name.StartsWith("[", StringComparison.Ordinal)
+                ? path + name
+                : path + "." + name;
+        }
+
+        private IOption<object?> Resolve(object? obj, Type targetType, IMapping? rootMapping = null)
+        {
             var cache = new Map<IPair<object?, Type>, object?>();
 
-            var stack = new Stack<MapResult>();
+            var stack = new Stack<(MapResult Frame, string Path)>();
             var rootMap = new RootMapResult(obj, targetType);
-            stack.Push(rootMap);
+            stack.Push((rootMap, ""));
 
             while (stack.Count > 0)
             {
-                var curr = stack.Pop();
-                if (cache[curr.Key].IsSome || stack.Any(e => Equals(e.Key, curr.Key)))
+                var (curr, path) = stack.Pop();
+                if (cache[curr.Key].IsSome || stack.Any(e => e.Frame is ResolvedMapResult && Equals(e.Frame.Key, curr.Key)))
                     continue;
 
-                if (curr is RootMapResult root)
+                try
                 {
-                    if (root.Obj != null)
+                    if (curr is RootMapResult root)
                     {
-                        var configured = FindMappings(root.Obj, root.Type, CustomMappingResolvers).FirstOrDefault();
-                        if (configured != null)
+                        if (root.Obj == null)
                         {
-                            stack.Push(new DependencyMapResult(root.Key, configured));
-                            continue;
+                            ValidateValue(null, root.Type);
+                            cache.Add(root.Key, Option<object?>.Some(null));
                         }
-
-                        foreach (var mapping in FindMappings(root.Obj, root.Type, BuildInMappingResolvers))
+                        else
                         {
-                            stack.Push(new DependencyMapResult(root.Key, mapping));
+                            var mapping = (ReferenceEquals(root, rootMap) ? rootMapping : null)
+                                ?? FindMappings(root.Obj, root.Type, CustomMappingResolvers).FirstOrDefault()
+                                ?? FindMappings(root.Obj, root.Type, BuildInMappingResolvers).FirstOrDefault();
+                            if (mapping != null)
+                                stack.Push((new DependencyMapResult(root.Key, mapping), path));
                         }
                     }
-                }
-                else if (curr is DependencyMapResult dependencyMap)
-                {
-                    stack.Push(new ResolvedMapResult(dependencyMap.Key, dependencyMap.Mapping));
-                    foreach (var dependency in dependencyMap.Mapping.Dependencies)
+                    else if (curr is DependencyMapResult dependencyMap)
                     {
-                        // A writable back-reference must wait until its ancestor has been created.
-                        if (dependencyMap.Mapping is ObjectMapping && dependency is PropertyDependency property
-                            && property.Value != null && !property.Property.IsReadOnly)
+                        var pending = new ResolvedMapResult(dependencyMap.Key, dependencyMap.Mapping);
+                        stack.Push((pending, path));
+                        foreach (var dependency in dependencyMap.Mapping.Dependencies)
                         {
-                            var ancestor = stack.OfType<ResolvedMapResult>().FirstOrDefault(pending =>
-                                ReferenceEquals(pending.Key.Item1, property.Value) && pending.Key.Item2 == property.TargetType);
-                            if (ancestor != null)
+                            // A writable back-reference must wait until its ancestor has been created.
+                            if ((dependencyMap.Mapping is ObjectMapping || ReferenceEquals(dependencyMap.Mapping, rootMapping))
+                                && dependency is PropertyDependency property
+                                && property.Value != null && !property.Property.IsReadOnly)
                             {
-                                ancestor.SetBackReferences += target =>
+                                var ancestor = stack.Select(e => e.Frame).OfType<ResolvedMapResult>().FirstOrDefault(frame =>
+                                    ReferenceEquals(frame.Key.Item1, property.Value) && frame.Key.Item2 == property.TargetType);
+                                if (ancestor != null)
                                 {
-                                    var owner = cache[dependencyMap.Key];
-                                    if (owner.IsSome)
-                                        property.SetValue(owner.Value, target);
-                                };
-                                continue;
+                                    pending.DeferredDependencies.Add(dependency);
+                                    ancestor.SetBackReferences += target =>
+                                    {
+                                        var owner = cache[dependencyMap.Key];
+                                        if (owner.IsSome)
+                                            property.SetValue(owner.Value, target);
+                                    };
+                                    continue;
+                                }
                             }
+
+                            var rootMapResult = new RootMapResult(dependency.Value, dependency.TargetType);
+                            stack.Push((rootMapResult, DependencyPath(path, dependencyMap.Mapping, dependency)));
                         }
-
-                        var rootMapResult = new RootMapResult(dependency.Value, dependency.TargetType);
-                        stack.Push(rootMapResult);
                     }
-                }
-                else if (curr is ResolvedMapResult resolved)
-                {
-                    var deps =
-                        from dep in resolved.Mapping.Dependencies
-                        let key = Pair.Create(dep.Item1, dep.Item2)
-                        let value = cache[key]
-                        select Pair.Create(dep.Name, value);
-
-                    var instance = resolved.Mapping.Create(new Values(deps));
-                    if (instance.IsSome)
+                    else if (curr is ResolvedMapResult resolved)
                     {
-                        cache.Add(curr.Key, instance.Value);
-                        resolved.SetBackReferences?.Invoke(instance.Value);
+                        var values = ResolveValues(resolved, cache, path, rootMapping);
+                        var instance = resolved.Mapping.Create(values);
+                        if (instance.IsSome)
+                        {
+                            ValidateValue(instance.Value, curr.Key.Item2);
+                            cache.Add(curr.Key, instance.Value);
+                            resolved.SetBackReferences?.Invoke(instance.Value);
+                        }
                     }
+                    else
+                        throw new NotImplementedException($"Type pattern: {curr.GetType()}");
                 }
-                else
-                    throw new NotImplementedException($"Type pattern: {curr.GetType()}");
+                catch (MappingException error) when (path.Length != 0 && error.Path.Length == 0)
+                {
+                    throw new MappingException(error.SourceType, error.TargetType, error.Reason, error.InnerException, path);
+                }
+                catch (Exception error) when (error is not MappingException)
+                {
+                    throw new MappingException(curr.Key.Item1?.GetType(), curr.Key.Item2, error.Message, error, path);
+                }
             }
 
             return cache[rootMap.Key];
@@ -231,6 +293,28 @@ namespace Xania.ObjectMapper
             //}
 
             //throw new NotSupportedException();
+        }
+
+        private static Values ResolveValues(ResolvedMapResult resolved,
+            IMap<IPair<object?, Type>, object?> cache, string path, IMapping? rootMapping)
+        {
+            var requiresValue = resolved.Mapping is ObjectMapping or ArrayMapping or EnumerableMapping
+                || ReferenceEquals(resolved.Mapping, rootMapping);
+            var values = new List<IPair<string, IOption<object?>>>();
+            foreach (var dependency in resolved.Mapping.Dependencies)
+            {
+                var value = cache[Pair.Create(dependency.Value, dependency.TargetType)];
+                if (!value.IsSome && requiresValue && !resolved.DeferredDependencies.Contains(dependency))
+                {
+                    throw new MappingException(dependency.Value?.GetType(), dependency.TargetType,
+                        "No matching mapping was found for the selected value.", null,
+                        DependencyPath(path, resolved.Mapping, dependency));
+                }
+
+                values.Add(Pair.Create(dependency.Name, value));
+            }
+
+            return new Values(values);
         }
 
         private static IEnumerable<IMapping> FindMappings(object source, Type targetType, IEnumerable<IMappingResolver> resolvers)
@@ -295,14 +379,15 @@ namespace Xania.ObjectMapper
 
         private IOption<IMapping> CreateObjectMapping(object obj, Type targetType)
         {
-            if (obj is IEnumerable<KeyValuePair<string, object?>> pairs)
-                return CreateObjectMapping(pairs, targetType);
+            return CreateObjectMapping(GetSourceValues(obj), targetType);
+        }
 
-            return CreateObjectMapping(
-                from PropertyDescriptor sourceProp in TypeDescriptor.GetProperties(obj)
-                select new KeyValuePair<string, object?>(sourceProp.Name, sourceProp.GetValue(obj)),
-                targetType
-            );
+        internal static IEnumerable<KeyValuePair<string, object?>> GetSourceValues(object obj)
+        {
+            return obj is IEnumerable<KeyValuePair<string, object?>> pairs
+                ? pairs
+                : from PropertyDescriptor sourceProp in TypeDescriptor.GetProperties(obj)
+                  select new KeyValuePair<string, object?>(sourceProp.Name, sourceProp.GetValue(obj));
         }
 
         private IOption<ObjectMapping> CreateObjectMapping(IEnumerable<KeyValuePair<string, object?>> pairs, Type targetType)
@@ -381,8 +466,8 @@ namespace Xania.ObjectMapper
             if (converter.CanConvertFrom(_value.GetType()))
                 return Term(converter.ConvertFrom(_value)).Some();
 
-            if (targetType.IsGenericType && targetType.GetGenericTypeDefinition() == typeof(Nullable<>))
-                return new NullableMapping(_value, Nullable.GetUnderlyingType(targetType)).Some();
+            if (Nullable.GetUnderlyingType(targetType) is Type underlyingType)
+                return new NullableMapping(_value, underlyingType).Some();
 
             return Option<IMapping>.None();
         }
@@ -461,15 +546,12 @@ namespace Xania.ObjectMapper
         public EnumerableMapping(IEnumerable obj, Type elementType)
         {
             _elementType = elementType;
-            Dependencies = (
-                from item in obj.OfType<object>()
-                select new GenericDependency
-                {
-                    Name = Guid.NewGuid().ToString(),
-                    Value = item,
-                    TargetType = elementType
-                }
-            ).ToArray();
+            Dependencies = obj.Cast<object?>().Select((item, index) => new GenericDependency
+            {
+                Name = $"[{index}]",
+                Value = item,
+                TargetType = elementType
+            }).ToArray();
         }
 
         public IEnumerable<IDependency> Dependencies { get; }
@@ -484,7 +566,8 @@ namespace Xania.ObjectMapper
             var content = options.Value!;
 
             var arr = Array.CreateInstance(_elementType, content.Length);
-            Array.Copy(content, arr, content.Length);
+            for (var index = 0; index < content.Length; index++)
+                arr.SetValue(content[index], index);
             return arr.Some();
         }
     }
@@ -496,15 +579,12 @@ namespace Xania.ObjectMapper
         public ArrayMapping(IEnumerable obj, Type elementType)
         {
             _elementType = elementType;
-            Dependencies = (
-                from item in obj.OfType<object>()
-                select new GenericDependency
-                {
-                    Name = Guid.NewGuid().ToString(),
-                    Value = item,
-                    TargetType = elementType
-                }
-            ).ToArray();
+            Dependencies = obj.Cast<object?>().Select((item, index) => new GenericDependency
+            {
+                Name = $"[{index}]",
+                Value = item,
+                TargetType = elementType
+            }).ToArray();
         }
 
         public IEnumerable<IDependency> Dependencies { get; }
@@ -518,7 +598,8 @@ namespace Xania.ObjectMapper
 
             var content = options.Value!;
             var arr = Array.CreateInstance(_elementType, content.Length);
-            Array.Copy(content, arr, content.Length);
+            for (var index = 0; index < content.Length; index++)
+                arr.SetValue(content[index], index);
             return arr.Some();
         }
     }

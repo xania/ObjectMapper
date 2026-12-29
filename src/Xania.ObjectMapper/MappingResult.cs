@@ -12,14 +12,23 @@ namespace Xania.ObjectMapper
     public sealed class MappingException : Exception
     {
         public MappingException(Type? sourceType, Type targetType, string message, Exception? innerException = null)
-            : base($"Could not map {sourceType?.ToString() ?? "null"} to {targetType}: {message}", innerException)
+            : this(sourceType, targetType, message, innerException, "")
+        {
+        }
+
+        internal MappingException(Type? sourceType, Type targetType, string reason, Exception? cause, string path)
+            : base($"Could not map {sourceType?.ToString() ?? "null"} to {targetType}{(path.Length == 0 ? "" : $" at {path}")}: {reason}", cause)
         {
             SourceType = sourceType;
             TargetType = targetType ?? throw new ArgumentNullException(nameof(targetType));
+            Path = path;
+            Reason = reason;
         }
 
         public Type? SourceType { get; }
         public Type TargetType { get; }
+        public string Path { get; }
+        public string Reason { get; }
     }
 
     public sealed class MappingResult<T>
