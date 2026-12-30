@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 
 namespace Xania.ObjectMapper
 {
@@ -30,19 +29,6 @@ namespace Xania.ObjectMapper
             if (result.Status == MappingResultStatus.Success)
                 return result.Value;
             throw result.Error ?? new MappingException(value?.GetType(), targetType, "No matching mapping was found.");
-        }
-
-        public static IMap<string, TValue> ToMap<TElement, TValue>(this IEnumerable<TElement> elements, Func<TElement, string> keySelector, Func<TElement, IOption<TValue>> valueSelector)
-        {
-            var map = new Map<TValue>();
-            foreach (var e in elements)
-            {
-                var v = valueSelector(e);
-                var k = keySelector(e);
-                map.Add(k, v);
-            }
-            return map;
-
         }
     }
 }

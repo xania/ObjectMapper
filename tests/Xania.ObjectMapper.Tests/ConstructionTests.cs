@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -46,9 +46,10 @@ namespace Xania.ObjectMapper.Tests
         private static Ticket? MapTicket(Dictionary<string, object?> source)
         {
             var type = typeof(Ticket);
-            var ctor = type.GetConstructor([typeof(int), typeof(string)])!;
-            var mapping = new ObjectMapping(source, type, ctor);
-            Assert.That(mapping.Dependencies.Single(d => d.Name == "id").TargetType, Is.EqualTo(typeof(int)));
+            var id = new Dependency<int>("id", source["id"]);
+            source.TryGetValue("label", out var labelSource);
+            var label = new Dependency<string>("label", labelSource);
+            var mapping = Mapping.Custom([id, label], values => new Ticket(values.Get(id), values.Get(label)));
             return new Mapper(new Registration(source, type, mapping)).MapTo<Ticket>(source);
         }
 
@@ -56,7 +57,6 @@ namespace Xania.ObjectMapper.Tests
         public void JN04_01_ExplicitResolverOverridesInferredConstructor()
         {
             var source = new Dictionary<string, object?> { ["id"] = "7", ["label"] = "priority" };
-            Assert.That(new ObjectMapping(source, typeof(Ticket)).Ctor.GetParameters(), Is.Empty);
             var error = Assert.Throws<MappingException>(() => source.MapTo<Ticket>());
             Assert.That(error?.InnerException, Is.TypeOf<InvalidOperationException>());
             Assert.That(error?.InnerException?.Message, Is.EqualTo("read only"));
@@ -168,12 +168,13 @@ namespace Xania.ObjectMapper.Tests
             Assert.That(reference?.Id, Is.EqualTo(7));
 
             calls = 0;
-            var mapping = new GenericMapping(values =>
+            var id = new Dependency<int>("id", source.id);
+            var mapping = Mapping.Custom([id], values =>
             {
                 var product = Create();
-                product.Id = (int)values["id"].Value!;
-                return product.Some();
-            }, [new GenericDependency { Name = "id", Value = source.id, TargetType = typeof(int) }]);
+                product.Id = values.Get(id);
+                return product;
+            });
             var mapper = new Mapper(new Registration(source, typeof(Product), mapping));
             var mapped = mapper.MapTo<Product>(source);
             Assert.That(calls, Is.EqualTo(1));
@@ -182,8 +183,8 @@ namespace Xania.ObjectMapper.Tests
 
         private sealed class Registration(object source, Type target, IMapping mapping) : IMappingResolver
         {
-            public IOption<IMapping> Resolve(object obj, Type targetType) =>
-                ReferenceEquals(source, obj) && target == targetType ? mapping.Some() : Option<IMapping>.None();
+            public MappingResult<IMapping> Resolve(object obj, Type targetType) =>
+                ReferenceEquals(source, obj) && target == targetType ? MappingResult<IMapping>.Success(mapping) : MappingResult<IMapping>.NoMatch();
         }
     }
 }

@@ -35,10 +35,10 @@ namespace Xania.ObjectMapper.Tests
 
         private sealed class MarkerResolver(string? label) : IMappingResolver
         {
-            public IOption<IMapping> Resolve(object obj, Type targetType)
+            public MappingResult<IMapping> Resolve(object obj, Type targetType)
                 => targetType == typeof(Marker) && label != null && obj is string text
-                    ? Mapping.Constant(new Marker($"{label}:{text}")).Some()
-                    : Option<IMapping>.None();
+                    ? MappingResult<IMapping>.Success(Mapping.Constant(new Marker($"{label}:{text}")))
+                    : MappingResult<IMapping>.NoMatch();
         }
 
         [Test]
@@ -63,15 +63,14 @@ namespace Xania.ObjectMapper.Tests
 
         private sealed class BoxResolver : IMappingResolver
         {
-            public IOption<IMapping> Resolve(object obj, Type targetType)
+            public MappingResult<IMapping> Resolve(object obj, Type targetType)
             {
                 if (targetType != typeof(Box) || obj is not string text)
-                    return Option<IMapping>.None();
+                    return MappingResult<IMapping>.NoMatch();
 
-                var child = new GenericDependency { Name = "child", Value = text, TargetType = typeof(Marker) };
-                var mapping = new GenericMapping(
-                    values => new Box((Marker)values["child"].Value!).Some(), [child]);
-                return mapping.Some();
+                var child = new Dependency<Marker>("child", text);
+                var mapping = Mapping.Custom([child], values => new Box(values.Get(child)));
+                return MappingResult<IMapping>.Success(mapping);
             }
         }
 
@@ -84,19 +83,14 @@ namespace Xania.ObjectMapper.Tests
 
         private sealed class WrapperResolver : IMappingResolver
         {
-            public IOption<IMapping> Resolve(object obj, Type targetType)
+            public MappingResult<IMapping> Resolve(object obj, Type targetType)
             {
                 if (targetType != typeof(Marker) || obj is not string text)
-                    return Option<IMapping>.None();
+                    return MappingResult<IMapping>.NoMatch();
 
-                var next = new GenericDependency { Name = "next", Value = text, TargetType = typeof(Marker) };
-                var mapping = new GenericMapping(values =>
-                {
-                    return values["next"].Value is Marker inner
-                        ? new Marker($"wrapped:{inner.Value}").Some()
-                        : Option<Marker>.None();
-                }, [next]);
-                return mapping.Some();
+                var next = new Dependency<Marker>("next", text);
+                var mapping = Mapping.Custom([next], values => new Marker($"wrapped:{values.Get(next).Value}"));
+                return MappingResult<IMapping>.Success(mapping);
             }
         }
 
@@ -142,9 +136,9 @@ namespace Xania.ObjectMapper.Tests
         {
             var error = new InvalidOperationException("Resolver failed.");
             var mapper = Mapper.FromResolvers(
-                (_, _) => Option<IMapping>.None(),
-                (_, _) => throw error,
-                (_, _) => Mapping.Constant("unexpected").Some());
+                (_, _) => MappingResult<IMapping>.NoMatch(),
+                (_, targetType) => MappingResult<IMapping>.Failure(new MappingException(typeof(string), targetType, error.Message, error)),
+                (_, _) => MappingResult<IMapping>.Success(Mapping.Constant("unexpected")));
 
             var result = mapper.Map<string>("source");
 
@@ -156,7 +150,7 @@ namespace Xania.ObjectMapper.Tests
         public void FirstAcceptedResolverPreventsLaterResolution()
         {
             var mapper = Mapper.FromResolvers(
-                (_, _) => Mapping.Constant("first").Some(),
+                (_, _) => MappingResult<IMapping>.Success(Mapping.Constant("first")),
                 (_, _) => throw new AssertionException("Unexpected resolution."));
 
             Assert.That(mapper.MapTo<string>("source"), Is.EqualTo("first"));
@@ -170,9 +164,9 @@ namespace Xania.ObjectMapper.Tests
             registrations[0] = new MarkerResolver("updated");
             var updated = new Mapper(registrations);
 
-            Func<object, Type, IOption<IMapping>>[] delegates = [(_, _) => Mapping.Constant("custom").Some()];
+            Func<object, Type, MappingResult<IMapping>>[] delegates = [(_, _) => MappingResult<IMapping>.Success(Mapping.Constant("custom"))];
             var custom = Mapper.FromResolvers(delegates);
-            delegates[0] = (_, _) => Mapping.Constant("updated").Some();
+            delegates[0] = (_, _) => MappingResult<IMapping>.Success(Mapping.Constant("updated"));
             var other = Mapper.FromResolvers(delegates);
 
             Assert.That(original.MapTo<Marker>("x")?.Value, Is.EqualTo("original:x"));

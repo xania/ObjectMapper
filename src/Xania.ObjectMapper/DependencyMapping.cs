@@ -5,10 +5,10 @@ using System.Linq;
 
 namespace Xania.ObjectMapper
 {
-    public class PropertyDependency : IDependency
+    internal sealed class PropertyDependency(object? value, PropertyDescriptor property) : IDependency
     {
-        public object? Value { get; set; }
-        public PropertyDescriptor Property { get; set; } = null!;
+        public object? Value { get; } = value;
+        public PropertyDescriptor Property { get; } = property;
 
         public string Name => Property.Name;
         public Type TargetType => Property.PropertyType;
@@ -47,7 +47,5 @@ namespace Xania.ObjectMapper
             }
         }
 
-        public object? Item1 => Value;
-        public Type Item2 => TargetType;
     }
 }
