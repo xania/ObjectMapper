@@ -321,6 +321,9 @@ namespace Xania.ObjectMapper
                 return new ArrayMapping(items, elementType).Some();
             }
 
+            if (targetType.IsGenericType && targetType.GetGenericTypeDefinition() == typeof(List<>))
+                return CreateListMapping(items, targetType).Some();
+
             var enumerableType = GetInterfaces(targetType).Where(IsEnumerableType).FirstOrDefault();
             if (enumerableType != null)
             {
@@ -329,6 +332,24 @@ namespace Xania.ObjectMapper
             }
 
             return Option<IMapping>.None();
+        }
+
+        private static IMapping CreateListMapping(IEnumerable items, Type targetType)
+        {
+            var elementType = targetType.GetGenericArguments()[0];
+            var elements = items.Cast<object?>()
+                .Select((item, index) => item == null ? null : new Dependency(
+                    index.ToString(System.Globalization.CultureInfo.InvariantCulture), item, elementType))
+                .ToList().AsReadOnly();
+
+            return Mapping.Custom(elements.OfType<Dependency>(), values =>
+            {
+                var list = (IList)Activator.CreateInstance(targetType)!;
+                foreach (var element in elements)
+                    list.Add(element == null ? null : values[element.Name]);
+
+                return list;
+            });
         }
 
         private IEnumerable<Type> GetInterfaces(Type targetType)
