@@ -114,7 +114,7 @@ namespace Xania.ObjectMapper.Tests
         {
             var wrapper = new WrapperResolver();
             var mapper = new Mapper(wrapper, new MarkerResolver("base"));
-            Assert.That(mapper.Map("x", typeof(Marker)).IsSome, Is.False);
+            Assert.That(mapper.Map("x", typeof(Marker)).Status, Is.EqualTo(MappingResultStatus.NoMatch));
             Assert.That(wrapper.Creations, Is.EqualTo(1));
         }
 

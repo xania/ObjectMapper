@@ -69,9 +69,12 @@ On Windows, also run the Framework suite.
 dotnet test Xania.ObjectMapper.sln -c Release --no-build -f net472
 ```
 
-The full suite includes the [Json.NET comparison](tests/JsonNetCompatibility.md)
-cases. The [legacy baseline](tests/MappingBaseline.md) documents the
-original circular-reference failure.
+All applicable current suites must pass without failures or skips: `net10.0`
+on Windows or Linux and `net472` on Windows. The full suite includes the
+[Json.NET comparison](tests/JsonNetCompatibility.md) cases. The
+[legacy baseline](tests/MappingBaseline.md) documents the original
+circular-reference failure.
+
 
 ## Verify the NuGet package
 
@@ -109,9 +112,13 @@ warnings as errors and enforces the formatting and naming rules in
 `.editorconfig`. The separate `dotnet format` check reports violations
 without editing files.
 
-`MapTo<T>` can return null for reference and nullable types. Casting a missing
-result to a non-nullable value type still throws `NullReferenceException`.
-Three cases use the null-forgiving operator.
+`Map<T>()` and `Map(typeof(T))` return a `MappingResult` with a status of
+`Success`, `NoMatch` or `Failure`. Read `Value` on success and `Error` on
+failure. A null source succeeds for reference and nullable targets and
+fails for non-nullable value types. Both `MapTo` forms return the successful
+value or throw `MappingException`. See the [migration notes](tests/MappingBaseline.md#entry-point-changes-in-37).
+
+The following cases use the null-forgiving operator.
 
 - Object initializers supply `PropertyDependency.Property` and
   `GenericDependency.Name` and `TargetType` before the mapper uses them.

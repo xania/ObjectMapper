@@ -101,7 +101,43 @@ namespace Xania.ObjectMapper
             }
         }
 
-        public IOption<object?> Map(object? obj, Type targetType)
+        public MappingResult<T?> Map<T>(object? obj) => MapCore<T>(obj, typeof(T));
+
+        public MappingResult<object?> Map(object? obj, Type targetType) => MapCore<object>(obj, targetType);
+
+        private MappingResult<T?> MapCore<T>(object? obj, Type targetType)
+        {
+            if (targetType == null)
+                throw new ArgumentNullException(nameof(targetType));
+
+            try
+            {
+                var option = obj == null ? Option<object?>.Some(null) : Resolve(obj, targetType);
+                if (!option.IsSome)
+                    return MappingResult<T?>.NoMatch();
+
+                var value = option.Value;
+                if (value == null)
+                {
+                    if (targetType.IsValueType && Nullable.GetUnderlyingType(targetType) == null)
+                        return MappingResult<T?>.Failure(new MappingException(obj?.GetType(), targetType, "The target cannot accept null."));
+                }
+                else if (!targetType.IsInstanceOfType(value))
+                    throw new InvalidCastException($"The mapping returned {value.GetType()} instead of {targetType}.");
+
+                return MappingResult<T?>.Success((T?)value);
+            }
+            catch (MappingException error)
+            {
+                return MappingResult<T?>.Failure(error);
+            }
+            catch (Exception error)
+            {
+                return MappingResult<T?>.Failure(new MappingException(obj?.GetType(), targetType, error.Message, error));
+            }
+        }
+
+        private IOption<object?> Resolve(object obj, Type targetType)
         {
             // var key = Pair.Create(obj, targetType);
             var cache = new Map<IPair<object?, Type>, object?>();
@@ -120,16 +156,16 @@ namespace Xania.ObjectMapper
                 {
                     if (root.Obj != null)
                     {
-                        var results =
-                                from r in CustomMappingResolvers.Concat(BuildInMappingResolvers)
-                                from mappable in r.Resolve(root.Obj)
-                                from mapping in mappable.To(root.Type)
-                                select new DependencyMapResult(root.Key, mapping)
-                            ;
-
-                        foreach (var result in results)
+                        var configured = FindMappings(root.Obj, root.Type, CustomMappingResolvers).FirstOrDefault();
+                        if (configured != null)
                         {
-                            stack.Push(result);
+                            stack.Push(new DependencyMapResult(root.Key, configured));
+                            continue;
+                        }
+
+                        foreach (var mapping in FindMappings(root.Obj, root.Type, BuildInMappingResolvers))
+                        {
+                            stack.Push(new DependencyMapResult(root.Key, mapping));
                         }
                     }
                 }
@@ -195,6 +231,14 @@ namespace Xania.ObjectMapper
             //}
 
             //throw new NotSupportedException();
+        }
+
+        private static IEnumerable<IMapping> FindMappings(object source, Type targetType, IEnumerable<IMappingResolver> resolvers)
+        {
+            return from resolver in resolvers
+                   from mappable in resolver.Resolve(source)
+                   from mapping in mappable.To(targetType)
+                   select mapping;
         }
 
         //public IOption<object> Map2(object obj, Type targetType)
@@ -356,11 +400,7 @@ namespace Xania.ObjectMapper
 
         public IOption<object?> Create(IMap<string, object?> values)
         {
-            var option = values["obj"];
-            if (option.IsSome)
-                return option;
-
-            return Option<object?>.Some(null);
+            return values["obj"];
         }
     }
 

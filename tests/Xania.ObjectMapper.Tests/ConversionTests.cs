@@ -65,6 +65,49 @@ namespace Xania.ObjectMapper.Tests
             Assert.That(ConvertTo<string>(null), Is.Null);
         }
 
+        [Test]
+        public void JN03_01_ObjectAndDictionaryBindPublicProperty()
+        {
+            var input = new Dictionary<string, object?> { ["firstName"] = "Ada" };
+            Assert.That(ConvertTo<Person>(new { firstName = "Ada" })?.FirstName, Is.EqualTo("Ada"));
+            Assert.That(ConvertTo<Person>(input)?.FirstName, Is.EqualTo("Ada"));
+        }
+
+        [Test]
+        public void JN04_02_InferImmutableConstructorAndConvertArgumentsByName()
+        {
+            var input = new Dictionary<string, object?> { ["label"] = "seven", ["id"] = "7" };
+            foreach (var source in new object[] { new { label = "seven", id = "7" }, input })
+            {
+                var result = ConvertTo<ImmutableItem>(source);
+                Assert.That(result?.Id, Is.TypeOf<int>().And.EqualTo(7));
+                Assert.That(result?.Label, Is.EqualTo("seven"));
+            }
+        }
+
+        private sealed class ImmutableItem(int id, string label)
+        {
+            public int Id { get; } = id;
+            public string Label { get; } = label;
+        }
+
+        [Test]
+        public void JN04_03_InferParameterlessConstructorWhenAvailable()
+        {
+            var result = ConvertTo<Choice>(new { id = "7" });
+            Assert.That(result?.Constructor, Is.EqualTo("empty"));
+            Assert.That(result?.Id, Is.EqualTo(7));
+        }
+
+        private sealed class Choice
+        {
+            public Choice() => Constructor = "empty";
+            public Choice(int id) => (Constructor, Id) = ("int", id);
+
+            public string Constructor { get; }
+            public int Id { get; set; }
+        }
+
         protected class Defaults
         {
             public int? Count { get; set; } = 7;
@@ -246,14 +289,14 @@ namespace Xania.ObjectMapper.Tests
         {
             var source = Groups();
             Action map = () => source.MapTo<Dictionary<string, IList<int>>>();
-            Assert.Throws<InvalidCastException>(map);
+            Assert.That(Assert.Throws<MappingException>(map)?.InnerException, Is.TypeOf<InvalidCastException>());
         }
 
         [Test]
         public void JN06_06_CannotCastArrayToConcreteList()
         {
             Action map = () => new[] { "2", "1", "2" }.MapTo<List<int>>();
-            Assert.Throws<InvalidCastException>(map);
+            Assert.That(Assert.Throws<MappingException>(map)?.InnerException, Is.TypeOf<InvalidCastException>());
         }
 
         [Test]
@@ -291,8 +334,8 @@ namespace Xania.ObjectMapper.Tests
         [Test]
         public void JN01_02_RejectsOverflowAndMalformedText()
         {
-            Assert.Throws<OverflowException>(() => ConvertTo<byte>(256));
-            Assert.Throws<FormatException>(() => ConvertTo<int>("abc"));
+            Assert.That(Assert.Throws<MappingException>(() => ConvertTo<byte>(256))?.InnerException, Is.TypeOf<OverflowException>());
+            Assert.That(Assert.Throws<MappingException>(() => ConvertTo<int>("abc"))?.InnerException, Is.TypeOf<FormatException>());
         }
 
         [Test]
@@ -318,9 +361,9 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
-        public void JN02_03_NullForInt32FailsDuringCast()
+        public void JN02_03_NullForInt32FailsWithMappingException()
         {
-            Assert.Throws<NullReferenceException>(() => ConvertTo<int>(null));
+            Assert.Throws<MappingException>(() => ConvertTo<int>(null));
         }
     }
 }
