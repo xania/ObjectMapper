@@ -49,6 +49,17 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
+        public void CustomConstructionReceivesTypedPrimitiveConstant()
+        {
+            var id = new Dependency<int>("id", new Candidate(typeof(int), Mapping.Constant(42)));
+            var mapping = Mapping.Custom([id], values => new Node(values.Get(id)));
+
+            var node = new Mapper(new Resolver()).MapTo<Node>(new Candidate(typeof(Node), mapping));
+
+            Assert.That(node?.Id, Is.EqualTo(42));
+        }
+
+        [Test]
         public void ResolvedNullIsAvailableToCustomConstruction()
         {
             var label = new Dependency<Label?>("label", new Candidate(typeof(Label), Mapping.Constant(null)));
