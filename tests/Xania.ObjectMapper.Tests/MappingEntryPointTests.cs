@@ -7,11 +7,9 @@ namespace Xania.ObjectMapper.Tests
     {
         private interface ITarget { }
 
-        private sealed class Resolver(IMapping? nullableMapping = null) : IMappingResolver, IMappable
+        private sealed class Resolver(IMapping? nullableMapping = null) : IMappingResolver
         {
-            public IOption<IMappable> Resolve(object obj) => this.Some();
-
-            public IOption<IMapping> To(Type targetType) => targetType == typeof(string)
+            public IOption<IMapping> Resolve(object obj, Type targetType) => targetType == typeof(string)
                 ? new TerminalMapping("configured").Some()
                 : targetType == typeof(int?)
                     ? (nullableMapping ?? new TerminalMapping(null)).Some()

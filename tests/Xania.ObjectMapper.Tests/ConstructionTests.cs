@@ -180,13 +180,10 @@ namespace Xania.ObjectMapper.Tests
             Assert.That(mapped?.Id, Is.EqualTo(7));
         }
 
-        private sealed class Registration(object source, Type target, IMapping mapping) : IMappingResolver, IMappable
+        private sealed class Registration(object source, Type target, IMapping mapping) : IMappingResolver
         {
-            public IOption<IMappable> Resolve(object obj) =>
-                ReferenceEquals(source, obj) ? this.Some() : Option<IMappable>.None();
-
-            public IOption<IMapping> To(Type targetType) =>
-                target == targetType ? mapping.Some() : Option<IMapping>.None();
+            public IOption<IMapping> Resolve(object obj, Type targetType) =>
+                ReferenceEquals(source, obj) && target == targetType ? mapping.Some() : Option<IMapping>.None();
         }
     }
 }
