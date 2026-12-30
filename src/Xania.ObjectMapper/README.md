@@ -16,6 +16,16 @@ public class Person
 }
 ```
 
+Use `source.Map<Person>()` or `source.Map(typeof(Person))` to inspect
+`Status` before reading `Value`. A `Success` can contain null for reference
+or nullable targets. `NoMatch` means no mapping produced a value. A
+`Failure` carries a `MappingException` in `Error`.
+
+`source.MapTo<Person>()` and `source.MapTo(typeof(Person))` return the
+successful value or throw `MappingException`. For a configured mapper,
+use `mapper.Map<Person>(source)`, `mapper.Map(source, typeof(Person))`
+or the corresponding `MapTo` calls.
+
 ## Declare construction in a resolver
 
 Return a mapping from your resolver's `IMappable.To` implementation. The engine

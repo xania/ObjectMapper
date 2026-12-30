@@ -5,6 +5,10 @@ namespace Xania.ObjectMapper
 {
     public static class ObjectMapperExtensions
     {
+        public static MappingResult<T?> Map<T>(this object? obj) => Mapper.Default.Map<T>(obj);
+
+        public static MappingResult<object?> Map(this object? obj, Type targetType) => Mapper.Default.Map(obj, targetType);
+
         public static T? MapTo<T>(this object? obj)
         {
             return (T?)MapTo(obj, typeof(T));
@@ -22,10 +26,10 @@ namespace Xania.ObjectMapper
 
         public static object? MapTo(this Mapper mapper, object? value, Type targetType)
         {
-            var option = mapper.Map(value, targetType);
-            if (option.IsSome)
-                return option.Value;
-            return null;
+            var result = mapper.Map(value, targetType);
+            if (result.Status == MappingResultStatus.Success)
+                return result.Value;
+            throw result.Error ?? new MappingException(value?.GetType(), targetType, "No matching mapping was found.");
         }
 
         public static IMap<string, TValue> ToMap<TElement, TValue>(this IEnumerable<TElement> elements, Func<TElement, string> keySelector, Func<TElement, IOption<TValue>> valueSelector)

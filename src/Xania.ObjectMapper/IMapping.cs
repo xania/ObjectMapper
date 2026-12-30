@@ -25,7 +25,7 @@ namespace Xania.ObjectMapper
         }
 
         public IOption<TValue> this[string name] =>
-            _values.TryGetValue(name, out var value) ? value.Some() : Option<TValue>.None();
+            _values.TryGetValue(name, out var value) ? Option<TValue>.Some(value) : Option<TValue>.None();
     }
 
     public class Map<TKey, TValue> : IMap<TKey, TValue>

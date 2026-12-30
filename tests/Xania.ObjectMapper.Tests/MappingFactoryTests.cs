@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -56,7 +56,7 @@ namespace Xania.ObjectMapper.Tests
 
             var result = new Mapper(new Resolver()).Map(new Candidate(typeof(Label), mapping), typeof(Label));
 
-            Assert.That(result.IsSome, Is.True);
+            Assert.That(result.Status, Is.EqualTo(MappingResultStatus.Success));
             Assert.That(result.Value, Is.Null);
         }
 
@@ -68,7 +68,7 @@ namespace Xania.ObjectMapper.Tests
 
             var result = new Mapper(new Resolver()).Map(new Candidate(typeof(Node), mapping), typeof(Node));
 
-            Assert.That(result.IsSome, Is.False);
+            Assert.That(result.Status, Is.EqualTo(MappingResultStatus.NoMatch));
         }
 
         [Test]
