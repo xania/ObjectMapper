@@ -9,16 +9,39 @@ namespace Xania.ObjectMapper.Tests
     {
         private sealed class Resolver : IMappingResolver
         {
-            public IOption<IMappable> Resolve(object obj) => obj is IMappable source
-                ? source.Some()
-                : Option<IMappable>.None();
+            public IOption<IMapping> Resolve(object obj, Type targetType)
+            {
+                if (obj is Candidate candidate && targetType == candidate.Target)
+                    return candidate.Mapping.Some();
+
+                if (obj is Relation relation)
+                    return ResolveRelation(relation, targetType);
+
+                return Option<IMapping>.None();
+            }
+
+            private static IOption<IMapping> ResolveRelation(Relation relation, Type targetType)
+            {
+                var references = relation.Ids.Select(id => new Dictionary<string, object?> { ["Id"] = id });
+                if (targetType == typeof(IEnumerable<Node>))
+                    return Mapping.Collection(references, targetType.GenericTypeArguments[0]).Some();
+
+                if (targetType == typeof(Node) && relation.Ids.Count == 1)
+                    return Mapping.Object(references.Single(), targetType).Some();
+
+                return Option<IMapping>.None();
+            }
         }
 
-        private sealed class Candidate(Type target, IMapping mapping) : IMappable
+        private sealed class Candidate(Type target, IMapping mapping)
         {
-            public IOption<IMapping> To(Type targetType) => targetType == target
-                ? mapping.Some()
-                : Option<IMapping>.None();
+            public Type Target { get; } = target;
+            public IMapping Mapping { get; } = mapping;
+        }
+
+        private sealed class Relation(params string[] ids)
+        {
+            public IReadOnlyList<string> Ids { get; } = Array.AsReadOnly(ids.ToArray());
         }
 
         private sealed class Label(string text)
@@ -87,21 +110,6 @@ namespace Xania.ObjectMapper.Tests
         {
             Assert.Throws<ArgumentException>(() => Mapping.Custom(
                 [new Dependency<int>("id", "1"), new Dependency<string>("ID", "2")], _ => new Node(0)));
-        }
-
-        private sealed class Relation(params string[] ids) : IMappable
-        {
-            public IOption<IMapping> To(Type targetType)
-            {
-                var references = ids.Select(id => new Dictionary<string, object?> { ["Id"] = id });
-                if (targetType == typeof(IEnumerable<Node>))
-                    return Mapping.Collection(references, targetType.GenericTypeArguments[0]).Some();
-
-                if (targetType == typeof(Node) && ids.Length == 1)
-                    return Mapping.Object(references.Single(), targetType).Some();
-
-                return Option<IMapping>.None();
-            }
         }
 
         [Test]

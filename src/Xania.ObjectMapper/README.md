@@ -28,9 +28,17 @@ or the corresponding `MapTo` calls.
 
 ## Declare construction in a resolver
 
-Return a mapping from your resolver's `IMappable.To` implementation. The engine
-resolves each source using the configured resolvers before calling your
-construction function. For example, this mapping builds the `Person` above.
+Implement `IMappingResolver.Resolve(source, targetType)` and pass your resolvers
+to `new Mapper(...)`, or pass resolver delegates to `Mapper.FromResolvers(...)`.
+The mapper snapshots the registrations and invokes them in registration order,
+then tries the built-ins. Return `Option<IMapping>.None()` to let the next
+resolver try. The first accepted mapping owns that source and target pair.
+An exception ends the operation with `Failure`. Resolver implementations and
+delegates should use immutable configuration so they can be reused safely.
+
+The engine resolves dependencies through the same resolver sequence before
+calling your construction function. For example, this mapping builds the
+`Person` above.
 
 ```csharp
 var age = new Dependency<int>("age", "36");

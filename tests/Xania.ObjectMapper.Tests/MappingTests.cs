@@ -256,23 +256,23 @@ namespace Xania.ObjectMapper.Tests
 
     class GraphSONMappingResolver : IMappingResolver
     {
-        IOption<IMappable> IMappingResolver.Resolve(object obj)
+        IOption<IMapping> IMappingResolver.Resolve(object obj, Type targetType)
         {
             if (obj is GraphSON g)
-                return new MappableDictionary(g.Properties.Concat(g.Edges)).Some();
+                return Mapping.Object(g.Properties.Concat(g.Edges), targetType).Some();
 
-            return Option<IMappable>.None();
+            return Option<IMapping>.None();
         }
     }
 
     class PersonConstract : IMappingResolver
     {
-        public IOption<IMappable> Resolve(object obj)
+        public IOption<IMapping> Resolve(object obj, Type targetType)
         {
             if (obj is int i)
-                return new MappablePrimitive($"Ibrahim {i}").Some();
+                return new PrimitiveMappingResolver().Resolve($"Ibrahim {i}", targetType);
 
-            return Option<IMappable>.None();
+            return Option<IMapping>.None();
         }
     }
 }
