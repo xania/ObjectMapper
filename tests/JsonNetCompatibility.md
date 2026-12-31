@@ -89,7 +89,7 @@ without implying incremental construction by the buffered adapter.
 | JN06_03 | Map nested Owner.Numbers from `["2","1","2"]` to an int array `[2,1,2]`. Replace the initialized array and leave the original `[0]` unchanged. | Supported | Checks nested construction and fixed-size replacement. | [Paired assertions][collections] | — |
 | JN06_04 | Map `["2","1","2"]` to IList of int with contents `[2,1,2]`. | Supported | Checks interface assignment and order. No resizing is required. | [Paired assertions][collections] | — |
 | JN06_05 | Append the same input to a writable IList of int seeded with 0. Keep the instance and obtain `[0,2,1,2]`. | Partially supported | Compares writable and getter-only collection behavior with JN06_02. | [Json.NET][jsonCollections] appends. [Mapper][mapperCollections] replaces with `[2,1,2]` and leaves the old list at `[0]`. | [#23][23] |
-| JN06_06 | Map `["2","1","2"]` to a concrete List of int containing `[2,1,2]`. | Missing | Separates concrete construction from JN06_04. | [Json.NET][jsonCollections] succeeds. [Mapper][mapperCollections] throws MappingException wrapping InvalidCastException for the incompatible array. | [#23][23] |
+| JN06_06 | Map `["2","1","2"]` to a concrete List of int containing `[2,1,2]`. | Supported | Checks assignability to `List<int>` separately from contents. JN06_04 remains the interface-target control. | [Json.NET][jsonCollections] and [Mapper][mapperCollections] pass. The full Release suite passes 135 tests each on `net472` and `net10.0`, with zero skips. | [#23][23] · [#49](https://github.com/xania/ObjectMapper/issues/49) |
 | JN07_01 | For IAnimal and abstract Animal, map `dog` to Dog named Rex. Reject `unknown`, `cat` and Cat’s assembly-qualified name. | Supported | An assignable subtype still needs explicit approval. | [Paired tests][animals] use a Json.NET converter and a mapper resolver. Both allow only the literal `dog` and never resolve input as a type name. | [#21][21] |
 | JN08_01 | Expect type:x on Plain, member:x on Member and item:y, item:z on Items. | Partially supported | A type rule works across sites. Only Json.NET selects the site overrides. | [Paired markers][composition], [attributes][attrs] | [Site selection](#site-selection) · [#23][23] |
 | JN09_01 | A decline yields base:x. A wrapper requests the next mapping once for its own pair and retains local overrides for nested arguments. | Partially supported | Decline and typed dependencies work. An ordinary same-pair dependency yields no value. | [Paired decline and mapper probes][composition], [rules][3] | [Explicit fallback](#explicit-fallback) · [#23][23] |
@@ -110,10 +110,9 @@ without implying incremental construction by the buffered adapter.
 ## Population and collection audit
 
 For [#19][19], the tests use default settings. During [the final audit][23],
-track concrete list construction (JN06_06),
-writable member reuse (JN06_05, JN13_03) and caller-supplied destinations
-(JN13_01) as separate engine work. The exception assertions record current
-behavior. Replace them with the shared expectations when support lands.
+concrete list construction (JN06_06) is covered by the tests linked above.
+Writable member reuse (JN06_05, JN13_03) and caller-supplied destinations
+(JN13_01) remain separate engine work.
 
 After integrating [#17][17], the full Release suite passed all 59 tests on
 each of `net472` and `net10.0` with zero failures and zero skips.
