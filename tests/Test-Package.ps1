@@ -26,7 +26,9 @@ if ($metadata.dependencies.group.targetFramework -ne '.NETStandard2.0' -or
     $metadata.SelectSingleNode(".//*[local-name()='dependency']")) {
     throw 'Expected a .NET Standard 2.0 dependency group without package dependencies.'
 }
-$dllHash = (Get-FileHash "$contents/lib/netstandard2.0/$id.dll").Hash
+$assembly = "$contents/lib/netstandard2.0/$id.dll"
+& "$PSScriptRoot/Test-PublicApi.ps1" -AssemblyPath $assembly
+$dllHash = (Get-FileHash $assembly).Hash
 
 $targets = @('net10.0')
 if ([Environment]::OSVersion.Platform -eq 'Win32NT') {

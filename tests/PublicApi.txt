@@ -1,0 +1,56 @@
+Xania.ObjectMapper.Dependency | public .ctor(System.String name, System.Object? source, System.Type targetType)
+Xania.ObjectMapper.Dependency | public get_Name() -> System.String
+Xania.ObjectMapper.Dependency | public get_Source() -> System.Object?
+Xania.ObjectMapper.Dependency | public get_TargetType() -> System.Type
+Xania.ObjectMapper.Dependency<T> | public .ctor(System.String name, System.Object? source)
+Xania.ObjectMapper.IDependency | public abstract get_Name() -> System.String
+Xania.ObjectMapper.IDependency | public abstract get_TargetType() -> System.Type
+Xania.ObjectMapper.IDependency | public abstract get_Value() -> System.Object?
+Xania.ObjectMapper.IMapping | public abstract Create(Xania.ObjectMapper.ResolvedValues values) -> Xania.ObjectMapper.MappingResult<System.Object?>
+Xania.ObjectMapper.IMapping | public abstract get_Dependencies() -> System.Collections.Generic.IEnumerable<Xania.ObjectMapper.IDependency>
+Xania.ObjectMapper.IMappingResolver | public abstract Resolve(System.Object obj, System.Type targetType) -> Xania.ObjectMapper.MappingResult<Xania.ObjectMapper.IMapping>
+Xania.ObjectMapper.Mapper | public .ctor(params Xania.ObjectMapper.IMappingResolver[] resolvers)
+Xania.ObjectMapper.Mapper | public Map(System.Object? obj, System.Type targetType) -> Xania.ObjectMapper.MappingResult<System.Object?>
+Xania.ObjectMapper.Mapper | public Map<T>(System.Object? obj) -> Xania.ObjectMapper.MappingResult<T?>
+Xania.ObjectMapper.Mapper | public static FromResolvers(params System.Func<System.Object, System.Type, Xania.ObjectMapper.MappingResult<Xania.ObjectMapper.IMapping>>[] resolvers) -> Xania.ObjectMapper.Mapper
+Xania.ObjectMapper.Mapper | public static get_Default() -> Xania.ObjectMapper.Mapper
+Xania.ObjectMapper.Mapping | public static Collection(System.Collections.IEnumerable items, System.Type elementType) -> Xania.ObjectMapper.IMapping
+Xania.ObjectMapper.Mapping | public static Collection<T>(System.Collections.IEnumerable items) -> Xania.ObjectMapper.IMapping
+Xania.ObjectMapper.Mapping | public static Constant(System.Object? value) -> Xania.ObjectMapper.IMapping
+Xania.ObjectMapper.Mapping | public static Custom<T>(System.Collections.Generic.IEnumerable<Xania.ObjectMapper.Dependency> dependencies, System.Func<Xania.ObjectMapper.ResolvedValues, T?> construct) -> Xania.ObjectMapper.IMapping
+Xania.ObjectMapper.Mapping | public static Object(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, System.Object?>> members, System.Type targetType) -> Xania.ObjectMapper.IMapping
+Xania.ObjectMapper.Mapping | public static Object<T>(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, System.Object?>> members) -> Xania.ObjectMapper.IMapping
+Xania.ObjectMapper.MappingException | public .ctor(System.Type? sourceType, System.Type targetType, System.String message, System.Exception? innerException = null)
+Xania.ObjectMapper.MappingException | public get_SourceType() -> System.Type?
+Xania.ObjectMapper.MappingException | public get_TargetType() -> System.Type
+Xania.ObjectMapper.MappingResult<T> | public get_Error() -> Xania.ObjectMapper.MappingException?
+Xania.ObjectMapper.MappingResult<T> | public get_Status() -> Xania.ObjectMapper.MappingResultStatus
+Xania.ObjectMapper.MappingResult<T> | public get_Value() -> T?
+Xania.ObjectMapper.MappingResult<T> | public static Failure(Xania.ObjectMapper.MappingException error) -> Xania.ObjectMapper.MappingResult<T?>
+Xania.ObjectMapper.MappingResult<T> | public static NoMatch() -> Xania.ObjectMapper.MappingResult<T?>
+Xania.ObjectMapper.MappingResult<T> | public static Success(T? value) -> Xania.ObjectMapper.MappingResult<T?>
+Xania.ObjectMapper.MappingResultStatus | field [Public, SpecialName, RTSpecialName] value__ : System.Int32
+Xania.ObjectMapper.MappingResultStatus | field [Public, Static, Literal, HasDefault] Failure : Xania.ObjectMapper.MappingResultStatus = 2
+Xania.ObjectMapper.MappingResultStatus | field [Public, Static, Literal, HasDefault] NoMatch : Xania.ObjectMapper.MappingResultStatus = 1
+Xania.ObjectMapper.MappingResultStatus | field [Public, Static, Literal, HasDefault] Success : Xania.ObjectMapper.MappingResultStatus = 0
+Xania.ObjectMapper.ObjectMapperExtensions | public static extension Map(System.Object? obj, System.Type targetType) -> Xania.ObjectMapper.MappingResult<System.Object?>
+Xania.ObjectMapper.ObjectMapperExtensions | public static extension Map<T>(System.Object? obj) -> Xania.ObjectMapper.MappingResult<T?>
+Xania.ObjectMapper.ObjectMapperExtensions | public static extension MapTo(System.Object? obj, System.Type targetType) -> System.Object?
+Xania.ObjectMapper.ObjectMapperExtensions | public static extension MapTo(Xania.ObjectMapper.Mapper mapper, System.Object? value, System.Type targetType) -> System.Object?
+Xania.ObjectMapper.ObjectMapperExtensions | public static extension MapTo<T>(System.Object? obj) -> T?
+Xania.ObjectMapper.ObjectMapperExtensions | public static extension MapTo<T>(Xania.ObjectMapper.Mapper mapper, System.Object? value) -> T?
+Xania.ObjectMapper.ResolvedValues | public Get<T>(Xania.ObjectMapper.Dependency<T?> dependency) -> T?
+Xania.ObjectMapper.ResolvedValues | public TryGetValue(System.String name, out System.Object&? value) -> System.Boolean
+Xania.ObjectMapper.ResolvedValues | public get_Item(System.String name) -> System.Object?
+class Xania.ObjectMapper.Dependency : Xania.ObjectMapper.IDependency
+enum Xania.ObjectMapper.MappingResultStatus : System.Enum
+interface Xania.ObjectMapper.IDependency
+interface Xania.ObjectMapper.IMapping
+interface Xania.ObjectMapper.IMappingResolver
+sealed class Xania.ObjectMapper.Dependency<T> : Xania.ObjectMapper.Dependency
+sealed class Xania.ObjectMapper.Mapper
+sealed class Xania.ObjectMapper.MappingException : System.Exception
+sealed class Xania.ObjectMapper.MappingResult<T>
+sealed class Xania.ObjectMapper.ResolvedValues
+static class Xania.ObjectMapper.Mapping
+static class Xania.ObjectMapper.ObjectMapperExtensions
