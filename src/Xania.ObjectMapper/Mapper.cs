@@ -139,7 +139,8 @@ namespace Xania.ObjectMapper
             while (stack.Count > 0)
             {
                 var curr = stack.Pop();
-                if (cache[curr.Key].IsSome || stack.Any(e => Equals(e.Key, curr.Key)))
+                // Queued siblings are not active ancestors and must not suppress this mapping.
+                if (cache[curr.Key].IsSome || stack.OfType<ResolvedMapResult>().Any(e => Equals(e.Key, curr.Key)))
                     continue;
 
                 if (curr is RootMapResult root)
