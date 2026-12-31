@@ -68,28 +68,28 @@ without implying incremental construction by the buffered adapter.
 | ID | Group and expected outcome | Status | Rationale | Evidence or specification | Follow-up |
 | --- | --- | --- | --- | --- | --- |
 | JN01_01 | Scalar conversion of string `"123"` to Int32 yields `123`. | Supported | Checks numeric parsing from text. | [Paired assertion][pair] | — |
-| JN01_02 | Reject 256 as byte and `"abc"` as Int32. | Supported | Separates overflow from malformed text. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L242), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L335). JsonSerializationException and JsonReaderException respectively vs MappingException wrapping OverflowException and FormatException respectively. See [#5 failures][errors]. | [#23][23] diagnostics |
+| JN01_02 | Reject 256 as byte and `"abc"` as Int32. | Supported | Separates overflow from malformed text. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L246), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L339). JsonSerializationException and JsonReaderException respectively vs MappingException wrapping OverflowException and FormatException respectively. See [#5 failures][errors]. | [#23][23] diagnostics |
 | JN01_03 | Parse `"Friday"` as DayOfWeek.Friday and `"00112233-4455-6677-8899-aabbccddeeff"` as the corresponding Guid. | Supported | Checks typed values from names and identifiers. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L20) | — |
-| JN01_04 | Parse `03/04/2026` as 3 April and format back as `03/04/2026` with fr-FR and `dd/MM/yyyy`. | Partially supported | Distinguishes date order from exact output formatting. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L250), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L343). Both parse correctly. Json.NET uses Culture and DateFormatString. MapTo uses ambient fr-FR and returns `03/04/2026 00:00:00`. | [#23][23] |
+| JN01_04 | Parse `03/04/2026` as 3 April and format back as `03/04/2026` with fr-FR and `dd/MM/yyyy`. | Partially supported | Distinguishes date order from exact output formatting. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L254), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L347). Both parse correctly. Json.NET uses Culture and DateFormatString. MapTo uses ambient fr-FR and returns `03/04/2026 00:00:00`. | [#23][23] |
 | JN01_05 | Under en-US convert `"true"` to true, `"X"` to char X and -42 to `"-42"`. | Supported | Checks text in both directions. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L29) | — |
 | JN01_06 | Convert 255 to byte, -42 to Int64 and double 1.25 to decimal 1.25. | Supported | Checks in-range narrowing, widening and an exact fraction. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L37) | — |
 | JN01_07 | Parse `"1,25"` as decimal 1.25 under fr-FR. | Supported | Distinguishes decimal and grouping separators. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L46) with Json.NET Culture set to the same fr-FR as the mapper's ambient culture. | — |
-| JN02_01 | For nullable Count initialized to 7, omission preserves 7, zero replaces it and null clears it. Reject missing or null Name under Required.Always. | Partially supported | Distinguishes absence, explicit default, null and requiredness. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L54) for omission and zero. [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L264), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L351) for null and requiredness. Mapper clears Count on explicit null and accepts both invalid Name inputs. See [#5 defaults][defaults]. | [#13][13], [#23][23] |
+| JN02_01 | For nullable Count initialized to 7, omission preserves 7, zero replaces it and null clears it. Reject missing or null Name under Required.Always. | Partially supported | Distinguishes absence, explicit default, null and requiredness. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L54) for omission and zero. [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L268), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L359) for null and requiredness. Mapper clears Count on explicit null and accepts both invalid Name inputs. See [#5 defaults][defaults]. | [#13][13], [#23][23] |
 | JN02_02 | Map `"42"` to nullable Int32 42 and root null to null for nullable Int32 and string. | Supported | Checks populated and empty targets that allow null. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L61), [#5 reference target][baseline] | — |
-| JN02_03 | Reject root null for Int32. | Supported | Guards against silently returning zero. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L279), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L364). JsonSerializationException vs MappingException (formerly NullReferenceException in [#5][baseline]). | [#13][13], [#23][23] diagnostics |
-| JN03_01 | Map both an object and a dictionary with firstName Ada to FirstName Ada. | Supported | Checks equivalent member binding across source shapes. | [Paired inputs](Xania.ObjectMapper.Tests/ConversionTests.cs#L69), [mapper baseline][inputs] | — |
+| JN02_03 | Reject root null for Int32. | Supported | Guards against silently returning zero. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L283), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L372). JsonSerializationException vs MappingException (formerly NullReferenceException in [#5][baseline]). | [#13][13], [#23][23] diagnostics |
+| JN03_01 | Map object and dictionary inputs with firstName Ada and numeric lastName 42 to FirstName Ada and string LastName `"42"`. | Supported | Checks equivalent member binding and conversion across source shapes. | [Paired inputs](Xania.ObjectMapper.Tests/ConversionTests.cs#L69), [mapper baseline][inputs] | — |
 | JN03_02 | Read and write Ada and the ordered pair Ada, Grace. Reverse the pair and round-trip again. | Supported | Detects lost names, elements and reordering in either direction. | [Paired object and array tests][round] | [#22][22] |
 | JN04_01 | Bind text `"7"` to an immutable record's int constructor argument. Prefer the explicit constructor and retain the optional label `standard` when omitted. | Partially supported | Separates constructor selection from missing argument handling. | [Ticket cases][construction] agree on 7 and `priority` when supplied. With the configured constructor the mapper uses `standard` for omission and null for explicit null. | [#13][13], [#23][23] |
-| JN04_02 | Infer the sole public constructor of a getter-only class from object and dictionary inputs. Bind label `seven` and text id `"7"` to (int 7, string seven). | Supported | Reversed input order checks binding by name and typed conversion. | [Paired immutable class](Xania.ObjectMapper.Tests/ConversionTests.cs#L77) | — |
-| JN04_03 | With empty and int constructors available, select the empty one and set Id to 7. | Supported | The constructor marker distinguishes two paths yielding the same Id. | [Paired overloads](Xania.ObjectMapper.Tests/ConversionTests.cs#L96) | — |
+| JN04_02 | Infer the sole public constructor of a getter-only class from object and dictionary inputs. Bind label `seven` and text id `"7"` to (int 7, string seven). | Supported | Reversed input order checks binding by name and typed conversion. | [Paired immutable class](Xania.ObjectMapper.Tests/ConversionTests.cs#L81) | — |
+| JN04_03 | With empty and int constructors available, select the empty one and set Id to 7. | Supported | The constructor marker distinguishes two paths yielding the same Id. | [Paired overloads](Xania.ObjectMapper.Tests/ConversionTests.cs#L99) | — |
 | JN05_01 | Under camel case, set FirstName, a public field, a renamed public property and an explicitly named private property. Preserve ignored and unmarked private values. Read the private values through Summary. | Partially supported | Distinguishes case matching, visibility, aliases and exclusions. | [Profile comparison][construction] agrees on FirstName and the hidden value. See audit notes below. | [#23][23] |
 | JN05_02 | With a snake-case policy, bind dictionary key `first_name` to FirstName and obtain `Ada`. | Missing | The underscore distinguishes a naming policy from case-insensitive matching. | [Profile comparison][construction] gives `Ada` with Json.NET's SnakeCaseNamingStrategy. Default Json.NET and ObjectMapper both retain `initial`. | [#23][23] |
-| JN06_01 | Convert dictionary entry `scores: ["2","1"]` to the sole entry `scores: [2,1]` in a Dictionary of string to IList of int. | Missing | Checks key preservation and nested conversion. | [Json.NET][jsonCollections] succeeds. [Mapper][mapperCollections] produces a key-value pair array and MapTo throws MappingException wrapping InvalidCastException. | [#23][23] |
+| JN06_01 | Convert dictionary entry `scores: ["2","1"]` to the sole entry `scores: [2,1]` in a Dictionary of string to IList of int. | Supported | Checks key preservation and nested conversion. | [Json.NET][jsonCollections] and [mapper][mapperCollections] pass on net472 and net10.0. Each full suite passes 135 tests with zero skips. | [#23][23] · [#48](https://github.com/xania/ObjectMapper/issues/48) |
 | JN06_02 | Append `["2","1","2"]` to a getter-only ICollection of int seeded with 0. Keep the instance and obtain `[0,2,1,2]`. | Supported | Checks identity, conversion, order and duplicates. | [Paired assertions][collections] extend the [#5][5] [append case][append]. | — |
 | JN06_03 | Map nested Owner.Numbers from `["2","1","2"]` to an int array `[2,1,2]`. Replace the initialized array and leave the original `[0]` unchanged. | Supported | Checks nested construction and fixed-size replacement. | [Paired assertions][collections] | — |
 | JN06_04 | Map `["2","1","2"]` to IList of int with contents `[2,1,2]`. | Supported | Checks interface assignment and order. No resizing is required. | [Paired assertions][collections] | — |
 | JN06_05 | Append the same input to a writable IList of int seeded with 0. Keep the instance and obtain `[0,2,1,2]`. | Partially supported | Compares writable and getter-only collection behavior with JN06_02. | [Json.NET][jsonCollections] appends. [Mapper][mapperCollections] replaces with `[2,1,2]` and leaves the old list at `[0]`. | [#23][23] |
-| JN06_06 | Map `["2","1","2"]` to a concrete List of int containing `[2,1,2]`. | Missing | Separates concrete construction from JN06_04. | [Json.NET][jsonCollections] succeeds. [Mapper][mapperCollections] throws MappingException wrapping InvalidCastException for the incompatible array. | [#23][23] |
+| JN06_06 | Map `["2","1","2"]` to a concrete List of int containing `[2,1,2]`. | Supported | Checks assignability to `List<int>` separately from contents. JN06_04 remains the interface-target control. | [Json.NET][jsonCollections] and [Mapper][mapperCollections] pass. The full Release suite passes 135 tests each on `net472` and `net10.0`, with zero skips. | [#23][23] · [#49](https://github.com/xania/ObjectMapper/issues/49) |
 | JN06_07 | Reject the null at index 1 in `Items = ["2",null,"1","2"]` for a getter-only integer collection. | Supported | Checks the original index and conversion cause. | [Mapper result and MapTo][selectedUpdates] report `Items[1]` and retain `InvalidCastException` for null or `FormatException` for malformed text. | [#13 Release results](#issue-13-release-results) |
 | JN07_01 | For IAnimal and abstract Animal, map `dog` to Dog named Rex. Reject `unknown`, `cat` and Cat’s assembly-qualified name. | Supported | An assignable subtype still needs explicit approval. | [Paired tests][animals] use a Json.NET converter and a mapper resolver. Both allow only the literal `dog` and never resolve input as a type name. | [#21][21] |
 | JN08_01 | Expect type:x on Plain, member:x on Member and item:y, item:z on Items. | Partially supported | A type rule works across sites. Only Json.NET selects the site overrides. | [Paired markers][composition], [attributes][attrs] | [Site selection](#site-selection) · [#23][23] |
@@ -111,22 +111,25 @@ without implying incremental construction by the buffered adapter.
 ## Population and collection audit
 
 For [#19][19], the tests use default settings. During [the final audit][23],
-track dictionary and concrete list construction (JN06_01, JN06_06) and
-writable member reuse (JN06_05, JN13_03) as separate engine work.
+dictionary and concrete list construction (JN06_01, JN06_06) are covered by
+the tests linked above. Writable member reuse (JN06_05, JN13_03) remains
+separate engine work.
 
 After integrating [#17][17], the full Release suite passed all 59 tests on
 each of `net472` and `net10.0` with zero failures and zero skips.
 
 ## Issue 13 Release results
 
-The [focused suite][selectedUpdates] includes the #5 characterization tests,
-JN01_02, JN02_01–03, JN04_01, JN06_07, JN13_01–02 and the circular
-identity tests. The Release build and format verification also passed.
+After integrating the later resolver changes, the configured Populate fixture
+in [SelectedUpdateTests.cs][selectedUpdates] uses the current two-argument
+resolver contract. The focused suite includes the #5 characterization tests,
+JN01_02, JN02_01-03, JN04_01, JN06_07, JN13_01-02 and circular identity.
+Release build, format verification and both local package consumers passed.
 
 | Framework | Focused passed | Full suite passed | Failed | Skipped |
 | --- | ---: | ---: | ---: | ---: |
-| `net472` | 42 | 136 | 0 | 0 |
-| `net10.0` | 42 | 136 | 0 | 0 |
+| `net472` | 42 | 147 | 0 | 0 |
+| `net10.0` | 42 | 147 | 0 | 0 |
 
 ```powershell
 dotnet test tests/Xania.ObjectMapper.Tests/Xania.ObjectMapper.Tests.csproj -c Release --no-build --filter 'FullyQualifiedName~SelectedUpdateTests|FullyQualifiedName~MappingCharacterizationTests|FullyQualifiedName~JN01_02|FullyQualifiedName~JN02_|FullyQualifiedName~JN04_01|FullyQualifiedName~ReferenceTests|FullyQualifiedName~CircularTest'
@@ -213,10 +216,10 @@ and source identity in the operation cache (JN11_04) as separate engine
 work. The passing mapper characterization for JN11_04 records the defect.
 
 [pair]: Xania.ObjectMapper.Tests/ConversionTests.cs#L9
-[collections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L125-L150
-[jsonCollections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L183-L207
-[populate]: Xania.ObjectMapper.Tests/ConversionTests.cs#L209-L228
-[mapperCollections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L287-L322
+[collections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L129-L154
+[jsonCollections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L187-L211
+[populate]: Xania.ObjectMapper.Tests/ConversionTests.cs#L213-L232
+[mapperCollections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L291-L326
 [mapTo]: ../src/Xania.ObjectMapper/ObjectMapperExtensions.cs
 [round]: Xania.ObjectMapper.Tests/JsonRoundTripTests.cs
 [16]: https://github.com/xania/ObjectMapper/issues/16

@@ -98,26 +98,6 @@ namespace Xania.ObjectMapper
         }
     }
 
-    public class MappableDictionary : IMappable
-    {
-        private readonly IEnumerable<KeyValuePair<string, object?>> _values;
-
-        public MappableDictionary(IEnumerable<KeyValuePair<string, object?>> values)
-        {
-            _values = values;
-        }
-
-        public MappableDictionary(IDictionary<string, object?> values)
-        {
-            _values = values;
-        }
-
-        public IOption<IMapping> To(Type targetType)
-        {
-            return new ObjectMapping(_values, targetType).Some();
-        }
-    }
-
     public class GenericDependency : IDependency
     {
         public string Name { get; set; } = null!;
@@ -165,17 +145,12 @@ namespace Xania.ObjectMapper
 
     public interface IMappingResolver
     {
-        IOption<IMappable> Resolve(object obj);
+        IOption<IMapping> Resolve(object obj, Type targetType);
     }
 
     public interface IMapping
     {
         IEnumerable<IDependency> Dependencies { get; }
         IOption<object?> Create(IMap<string, object?> values);
-    }
-
-    public interface IMappable
-    {
-        IOption<IMapping> To(Type targetType);
     }
 }

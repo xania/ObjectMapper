@@ -16,15 +16,13 @@ namespace Xania.ObjectMapper.Tests
             public ICollection<int> Items { get; } = new List<int> { 0 };
         }
 
-        private sealed class Selection(object source, Dictionary<string, object?> values) : IMappingResolver, IMappable
+        private sealed class Selection(object source, Dictionary<string, object?> values) : IMappingResolver
         {
-            public IOption<IMappable> Resolve(object value) =>
-                ReferenceEquals(value, source) ? this.Some() : Option<IMappable>.None();
-
-            public IOption<IMapping> To(Type type) =>
-                type == typeof(Target) ? new ObjectMapping(values, type).Some() : Option<IMapping>.None();
+            public IOption<IMapping> Resolve(object value, Type targetType) =>
+                ReferenceEquals(value, source) && targetType == typeof(Target)
+                    ? new ObjectMapping(values, targetType).Some()
+                    : Option<IMapping>.None();
         }
-
         [Test]
         public void OptionProjectionPreservesPresentNullAndAbsence()
         {
