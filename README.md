@@ -118,13 +118,4 @@ failure. A null source succeeds for reference and nullable targets and
 fails for non-nullable value types. Both `MapTo` forms return the successful
 value or throw `MappingException`. See the [migration notes](tests/MappingBaseline.md#entry-point-changes-in-37).
 
-The following cases use the null-forgiving operator.
-
-- Object initializers supply `PropertyDependency.Property` and
-  `GenericDependency.Name` and `TargetType` before the mapper uses them.
-- After an `IsSome` check, the payload has the declared generic type, which
-  can itself allow null. The option array helper always supplies an array
-  on success.
-- The `Some()` extension preserves its existing null dereference for null
-  inputs. The separate `Option<object?>.Some(null)` factory can represent
-  a present null.
+See the [public API audit and migration notes](tests/MappingBaseline.md#public-api-audit-in-40).

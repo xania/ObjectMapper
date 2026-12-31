@@ -5,11 +5,8 @@ using System.Linq;
 
 namespace Xania.ObjectMapper
 {
-    public class Mapping
+    public static class Mapping
     {
-        public object? Source { get; set; }
-        public object? Target { get; set; }
-
         public static IMapping Constant(object? value) => new TerminalMapping(value);
 
         public static IMapping Object(IEnumerable<KeyValuePair<string, object?>> members, Type targetType)
@@ -40,31 +37,45 @@ namespace Xania.ObjectMapper
 
             return new GenericMapping(values =>
             {
-                var resolved = new Dictionary<string, (Dependency, object?)>(StringComparer.InvariantCultureIgnoreCase);
-                foreach (var dependency in declarations)
-                {
-                    var value = values[dependency.Name];
-                    if (!value.IsSome)
-                        return Option<object?>.None();
+                if (declarations.Any(dependency => !values.TryGetValue(dependency.Name, out _)))
+                    return MappingResult<object?>.NoMatch();
 
-                    resolved.Add(dependency.Name, (dependency, value.Value));
-                }
-
-                return Option<object?>.Some(construct(new ResolvedValues(resolved)));
+                return MappingResult<object?>.Success(construct(values));
             }, declarations);
         }
     }
 
     public sealed class ResolvedValues
     {
-        private readonly IReadOnlyDictionary<string, (Dependency Declaration, object? Value)> _values;
+        private readonly IReadOnlyDictionary<string, (IDependency Declaration, object? Value)> _values;
 
-        internal ResolvedValues(IReadOnlyDictionary<string, (Dependency, object?)> values)
+        internal ResolvedValues(IReadOnlyDictionary<string, (IDependency, object?)> values)
         {
             _values = values;
         }
 
         public object? this[string name] => _values[name].Value;
+
+        public bool TryGetValue(string name, out object? value)
+        {
+            var found = _values.TryGetValue(name, out var entry);
+            value = entry.Value;
+            return found;
+        }
+
+        internal object?[]? GetArguments(IEnumerable<string> names)
+        {
+            var arguments = new List<object?>();
+            foreach (var name in names)
+            {
+                if (!TryGetValue(name, out var value))
+                    return null;
+
+                arguments.Add(value);
+            }
+
+            return arguments.ToArray();
+        }
 
         public T Get<T>(Dependency<T> dependency)
         {

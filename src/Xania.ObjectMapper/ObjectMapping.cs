@@ -6,7 +6,7 @@ using System.Reflection;
 
 namespace Xania.ObjectMapper
 {
-    public class ObjectMapping : IMapping
+    internal sealed class ObjectMapping : IMapping
     {
 
         public ObjectMapping(IEnumerable<KeyValuePair<string, object?>> pairs, Type targetType)
@@ -27,7 +27,6 @@ namespace Xania.ObjectMapper
 
         public ObjectMapping(IEnumerable<KeyValuePair<string, object?>> pairs, Type targetType, ConstructorInfo ctor)
         {
-            TargetType = targetType;
             Ctor = ctor;
 
             var keyValuePairs = pairs as KeyValuePair<string, object?>[] ?? pairs.ToArray();
@@ -37,61 +36,41 @@ namespace Xania.ObjectMapper
                 let excludes = ctor.GetParameters().ToLookup(e => e.Name, StringComparer.InvariantCultureIgnoreCase)
                 where targetProp.Name.Equals(sourceKvp.Key, StringComparison.InvariantCultureIgnoreCase)
                     && !excludes.Contains(targetProp.Name)
-                select new PropertyDependency
-                {
-                    Value = sourceKvp.Value,
-                    Property = targetProp
-                };
+                select new PropertyDependency(sourceKvp.Value, targetProp);
 
             var parameterMappings =
                 from sourceKvp in keyValuePairs
                 from targetPar in ctor.GetParameters()
                 where targetPar.Name.Equals(sourceKvp.Key, StringComparison.InvariantCultureIgnoreCase)
-                select new GenericDependency
-                {
-                    Name = targetPar.Name,
-                    Value = sourceKvp.Value,
-                    TargetType = targetPar.ParameterType
-                };
+                select new Dependency(targetPar.Name, sourceKvp.Value, targetPar.ParameterType);
 
-            Dependencies = propertyMappings.OfType<IDependency>().Concat(parameterMappings);
+            Dependencies = propertyMappings.Cast<IDependency>().Concat(parameterMappings).ToList().AsReadOnly();
         }
 
-        public Type TargetType { get; }
-        public ConstructorInfo Ctor { get; }
+        private ConstructorInfo Ctor { get; }
         public IEnumerable<IDependency> Dependencies { get; }
 
-        public IOption<object?> Create(IMap<string, object?> values)
+        public MappingResult<object?> Create(ResolvedValues values)
         {
-            var parameters = Ctor.GetParameters().Select(p => values[p.Name]).ToArray();
-            if (!parameters.IsSome)
-                return Option<object?>.None();
+            var parameters = values.GetArguments(Ctor.GetParameters().Select(parameter => parameter.Name));
+            if (parameters == null)
+                return MappingResult<object?>.NoMatch();
 
-            var instance = Ctor.Invoke(parameters.Value);
+            var instance = Ctor.Invoke(parameters);
             foreach (var p in Dependencies.OfType<PropertyDependency>())
             {
-                var propOption = values[p.Name];
-                if (propOption.IsSome)
-                    p.SetValue(instance, propOption.Value);
+                if (values.TryGetValue(p.Name, out var value))
+                    p.SetValue(instance, value);
             }
 
-            return instance.Some();
+            return MappingResult<object?>.Success(instance);
         }
-    }
-
-    public class GenericDependency : IDependency
-    {
-        public string Name { get; set; } = null!;
-        public object? Value { get; set; }
-        public Type TargetType { get; set; } = null!;
-        public object? Item1 => Value;
-        public Type Item2 => TargetType;
     }
 
     /// <summary>
     /// Terminal dependency is kind of constant mapping with no underlying dependencies. 
     /// </summary>
-    public class TerminalMapping : IMapping
+    internal sealed class TerminalMapping : IMapping
     {
         public TerminalMapping(object? instance)
         {
@@ -102,23 +81,23 @@ namespace Xania.ObjectMapper
 
         public IEnumerable<IDependency> Dependencies { get; } = Enumerable.Empty<IDependency>();
 
-        public IOption<object?> Create(IMap<string, object?> values)
+        public MappingResult<object?> Create(ResolvedValues values)
         {
-            return Option<object?>.Some(Instance);
+            return MappingResult<object?>.Success(Instance);
         }
     }
 
-    public class GenericMapping : IMapping
+    internal sealed class GenericMapping : IMapping
     {
-        public GenericMapping(Func<IMap<string, object?>, IOption<object?>> createFunc, IEnumerable<IDependency> dependencyMappings)
+        public GenericMapping(Func<ResolvedValues, MappingResult<object?>> createFunc, IEnumerable<IDependency> dependencyMappings)
         {
             Dependencies = dependencyMappings;
             CreateFunc = createFunc;
         }
         public IEnumerable<IDependency> Dependencies { get; }
-        public Func<IMap<string, object?>, IOption<object?>> CreateFunc { get; }
+        private Func<ResolvedValues, MappingResult<object?>> CreateFunc { get; }
 
-        public IOption<object?> Create(IMap<string, object?> values)
+        public MappingResult<object?> Create(ResolvedValues values)
         {
             return CreateFunc(values);
         }
@@ -126,12 +105,12 @@ namespace Xania.ObjectMapper
 
     public interface IMappingResolver
     {
-        IOption<IMapping> Resolve(object obj, Type targetType);
+        MappingResult<IMapping> Resolve(object obj, Type targetType);
     }
 
     public interface IMapping
     {
         IEnumerable<IDependency> Dependencies { get; }
-        IOption<object?> Create(IMap<string, object?> values);
+        MappingResult<object?> Create(ResolvedValues values);
     }
 }
