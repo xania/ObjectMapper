@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Runtime.CompilerServices;
 
 namespace Xania.ObjectMapper
 {
@@ -40,14 +41,32 @@ namespace Xania.ObjectMapper
             return (T)obj;
         }
 
+        private sealed class MappingKey
+        {
+            public MappingKey(object? source, Type targetType)
+            {
+                Source = source;
+                TargetType = targetType;
+            }
+
+            public object? Source { get; }
+            public Type TargetType { get; }
+
+            public override bool Equals(object? obj) =>
+                obj is MappingKey other && ReferenceEquals(Source, other.Source) && TargetType == other.TargetType;
+
+            public override int GetHashCode() =>
+                (Source == null ? 0 : RuntimeHelpers.GetHashCode(Source)) ^ TargetType.GetHashCode();
+        }
+
         abstract class MapResult
         {
-            protected MapResult(IPair<object?, Type> key)
+            protected MapResult(MappingKey key)
             {
                 Key = key;
             }
 
-            public IPair<object?, Type> Key { get; }
+            public MappingKey Key { get; }
         }
 
         private class RootMapResult : MapResult
@@ -56,7 +75,7 @@ namespace Xania.ObjectMapper
             public Type Type { get; }
 
             public RootMapResult(object? obj, Type type)
-                : base(Pair.Create(obj, type))
+                : base(new MappingKey(obj, type))
             {
                 Obj = obj;
                 Type = type;
@@ -75,7 +94,7 @@ namespace Xania.ObjectMapper
         {
             public IMapping Mapping { get; }
 
-            public DependencyMapResult(IPair<object?, Type> key, IMapping mapping) : base(key)
+            public DependencyMapResult(MappingKey key, IMapping mapping) : base(key)
             {
                 Mapping = mapping;
             }
@@ -86,7 +105,7 @@ namespace Xania.ObjectMapper
             public IMapping Mapping { get; }
             public Action<object?>? SetBackReferences { get; set; }
 
-            public ResolvedMapResult(IPair<object?, Type> key, IMapping mapping) : base(key)
+            public ResolvedMapResult(MappingKey key, IMapping mapping) : base(key)
             {
                 Mapping = mapping;
             }
@@ -130,7 +149,7 @@ namespace Xania.ObjectMapper
 
         private IOption<object?> Resolve(object obj, Type targetType)
         {
-            var cache = new Map<IPair<object?, Type>, object?>();
+            var cache = new Map<MappingKey, object?>();
 
             var stack = new Stack<MapResult>();
             var rootMap = new RootMapResult(obj, targetType);
@@ -161,7 +180,7 @@ namespace Xania.ObjectMapper
                             && property.Value != null && !property.Property.IsReadOnly)
                         {
                             var ancestor = stack.OfType<ResolvedMapResult>().FirstOrDefault(pending =>
-                                ReferenceEquals(pending.Key.Item1, property.Value) && pending.Key.Item2 == property.TargetType);
+                                ReferenceEquals(pending.Key.Source, property.Value) && pending.Key.TargetType == property.TargetType);
                             if (ancestor != null)
                             {
                                 ancestor.SetBackReferences += target =>
@@ -182,7 +201,7 @@ namespace Xania.ObjectMapper
                 {
                     var deps =
                         from dep in resolved.Mapping.Dependencies
-                        let key = Pair.Create(dep.Value, dep.TargetType)
+                        let key = new MappingKey(dep.Value, dep.TargetType)
                         let value = cache[key]
                         select Pair.Create(dep.Name, value);
 
