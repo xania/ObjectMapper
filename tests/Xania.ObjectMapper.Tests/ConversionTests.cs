@@ -68,9 +68,13 @@ namespace Xania.ObjectMapper.Tests
         [Test]
         public void JN03_01_ObjectAndDictionaryBindPublicProperty()
         {
-            var input = new Dictionary<string, object?> { ["firstName"] = "Ada" };
-            Assert.That(ConvertTo<Person>(new { firstName = "Ada" })?.FirstName, Is.EqualTo("Ada"));
-            Assert.That(ConvertTo<Person>(input)?.FirstName, Is.EqualTo("Ada"));
+            var input = new Dictionary<string, object?> { ["firstName"] = "Ada", ["lastName"] = 42 };
+            foreach (var source in new object[] { new { firstName = "Ada", lastName = 42 }, input })
+            {
+                var result = ConvertRequired<Person>(source);
+                Assert.That(result.FirstName, Is.EqualTo("Ada"));
+                Assert.That(result.LastName, Is.EqualTo("42"));
+            }
         }
 
         [Test]
@@ -285,18 +289,20 @@ namespace Xania.ObjectMapper.Tests
     public class ObjectMapperConversionTests : ConversionTests
     {
         [Test]
-        public void JN06_01_CannotCastEntriesToDictionary()
+        public void JN06_01_ConvertsDictionaryValuesToLists()
         {
-            var source = Groups();
-            Action map = () => source.MapTo<Dictionary<string, IList<int>>>();
-            Assert.That(Assert.Throws<MappingException>(map)?.InnerException, Is.TypeOf<InvalidCastException>());
+            var result = ConvertRequired<Dictionary<string, IList<int>>>(Groups());
+            Assert.That(result.Keys, Is.EqualTo(new[] { "scores" }));
+            Assert.That(result["scores"], Is.EqualTo(new[] { 2, 1 }));
         }
 
         [Test]
-        public void JN06_06_CannotCastArrayToConcreteList()
+        public void JN06_06_CreatesConcreteList()
         {
-            Action map = () => new[] { "2", "1", "2" }.MapTo<List<int>>();
-            Assert.That(Assert.Throws<MappingException>(map)?.InnerException, Is.TypeOf<InvalidCastException>());
+            var result = ConvertRequired<List<int>>(new[] { "2", "1", "2" });
+
+            Assert.That(result, Is.AssignableTo<List<int>>());
+            Assert.That(result, Is.EqualTo(new[] { 2, 1, 2 }));
         }
 
         [Test]

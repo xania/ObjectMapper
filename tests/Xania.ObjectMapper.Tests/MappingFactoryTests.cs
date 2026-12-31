@@ -139,5 +139,21 @@ namespace Xania.ObjectMapper.Tests
 
             Assert.That(result, Is.EqualTo(new[] { 12, 3, 12 }));
         }
+
+        [Test]
+        public void DictionaryUsesRegisteredValueResolverAndKeepsDistinctKeys()
+        {
+            var source = new Dictionary<string, Candidate?>
+            {
+                ["scores"] = new Candidate(typeof(int?), Mapping.Constant(2)),
+                ["Scores"] = null
+            };
+
+            var result = new Mapper(new Resolver()).MapTo<Dictionary<string, int?>>(source);
+
+            Assert.That(result!.Keys, Is.EquivalentTo(new[] { "scores", "Scores" }));
+            Assert.That(result["scores"], Is.EqualTo(2));
+            Assert.That(result["Scores"], Is.Null);
+        }
     }
 }

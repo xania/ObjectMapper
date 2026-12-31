@@ -12,6 +12,7 @@ namespace Xania.ObjectMapper
             Array.AsReadOnly(new Func<object, Type, MappingResult<IMapping>>[]
             {
                 new PrimitiveMappingResolver().Resolve,
+                new DictionaryMappingResolver().Resolve,
                 new EnumerableMappingResolver().Resolve,
                 new ObjectMappingResolver().Resolve
             });
@@ -127,7 +128,8 @@ namespace Xania.ObjectMapper
             while (stack.Count > 0)
             {
                 var curr = stack.Pop();
-                if (cache.ContainsKey(curr.Key) || stack.Any(e => e.Key.Equals(curr.Key)))
+                // Queued siblings are not active ancestors and must not suppress this mapping.
+                if (cache.ContainsKey(curr.Key) || stack.OfType<ResolvedMapResult>().Any(e => Equals(e.Key, curr.Key)))
                     continue;
 
                 if (curr is RootMapResult root)
@@ -316,6 +318,9 @@ namespace Xania.ObjectMapper
                 return MappingResult<IMapping>.Success(new EnumerableMapping(items, elementType));
             }
 
+            if (targetType.IsGenericType && targetType.GetGenericTypeDefinition() == typeof(List<>))
+                return CreateListMapping(items, targetType).Some();
+
             var enumerableType = GetInterfaces(targetType).Where(IsEnumerableType).FirstOrDefault();
             if (enumerableType != null)
             {
@@ -324,6 +329,24 @@ namespace Xania.ObjectMapper
             }
 
             return MappingResult<IMapping>.NoMatch();
+        }
+
+        private static IMapping CreateListMapping(IEnumerable items, Type targetType)
+        {
+            var elementType = targetType.GetGenericArguments()[0];
+            var elements = items.Cast<object?>()
+                .Select((item, index) => item == null ? null : new Dependency(
+                    index.ToString(System.Globalization.CultureInfo.InvariantCulture), item, elementType))
+                .ToList().AsReadOnly();
+
+            return Mapping.Custom(elements.OfType<Dependency>(), values =>
+            {
+                var list = (IList)Activator.CreateInstance(targetType)!;
+                foreach (var element in elements)
+                    list.Add(element == null ? null : values[element.Name]);
+
+                return list;
+            });
         }
 
         private IEnumerable<Type> GetInterfaces(Type targetType)
