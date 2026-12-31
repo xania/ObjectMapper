@@ -193,6 +193,7 @@ namespace Xania.ObjectMapper
             while (stack.Count > 0)
             {
                 var (curr, path) = stack.Pop();
+                // Queued siblings are not active ancestors and must not suppress this mapping.
                 if (cache[curr.Key].IsSome || stack.Any(e => e.Frame is ResolvedMapResult && Equals(e.Frame.Key, curr.Key)))
                     continue;
 

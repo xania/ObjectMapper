@@ -33,6 +33,15 @@ namespace Xania.ObjectMapper.Tests
                 => throw new NotSupportedException();
         }
 
+        private sealed class TypeOnlySites
+        {
+            public Marker? Plain { get; set; }
+
+            public Marker? Member { get; set; }
+
+            public Marker[] Items { get; set; } = [];
+        }
+
         private sealed class MarkerResolver(string? label) : IMappingResolver
         {
             public IOption<IMapping> Resolve(object obj, Type targetType)
@@ -54,6 +63,20 @@ namespace Xania.ObjectMapper.Tests
             Assert.That(mapped?.Member?.Value, Is.EqualTo("type:x"));
             Assert.That(Array.ConvertAll(reference!.Items, item => item.Value), Is.EqualTo(new[] { "item:y", "item:z" }));
             Assert.That(Array.ConvertAll(mapped!.Items, item => item.Value), Is.EqualTo(new[] { "type:y", "type:z" }));
+        }
+
+        [TestCase("y", "z", TestName = "JN08_01_TypeResolverMapsNonOverlappingItemsInOrder")]
+        [TestCase("x", "y", TestName = "JN08_02_TypeResolverMapsOverlappingItemsInOrder")]
+        [TestCase("x", "x", TestName = "TypeResolverPreservesRepeatedCollectionItems")]
+        public void TypeResolverMapsItemsInOrder(string first, string second)
+        {
+            var source = new { Plain = "x", Member = "x", Items = new[] { first, second } };
+            var mapper = new Mapper(new MarkerResolver("type"));
+            var mapped = mapper.MapTo<TypeOnlySites>(source);
+
+            Assert.That(mapped?.Plain?.Value, Is.EqualTo("type:x"));
+            Assert.That(mapped?.Member?.Value, Is.EqualTo("type:x"));
+            Assert.That(Array.ConvertAll(mapped!.Items, item => item.Value), Is.EqualTo(new[] { $"type:{first}", $"type:{second}" }));
         }
 
         private sealed class Box(Marker child)

@@ -93,6 +93,7 @@ without implying incremental construction by the buffered adapter.
 | JN06_07 | Reject the null at index 1 in `Items = ["2",null,"1","2"]` for a getter-only integer collection. | Supported | Checks the original index and conversion cause. | [Mapper result and MapTo][selectedUpdates] report `Items[1]` and retain `InvalidCastException` for null or `FormatException` for malformed text. | [#13 Release results](#issue-13-release-results) |
 | JN07_01 | For IAnimal and abstract Animal, map `dog` to Dog named Rex. Reject `unknown`, `cat` and Cat’s assembly-qualified name. | Supported | An assignable subtype still needs explicit approval. | [Paired tests][animals] use a Json.NET converter and a mapper resolver. Both allow only the literal `dog` and never resolve input as a type name. | [#21][21] |
 | JN08_01 | Expect type:x on Plain, member:x on Member and item:y, item:z on Items. | Partially supported | A type rule works across sites. Only Json.NET selects the site overrides. | [Paired markers][composition], [attributes][attrs] | [Site selection](#site-selection) · [#23][23] |
+| JN08_02 | With only the type resolver, map overlapping items `["x", "y"]` to `["type:x", "type:y"]`. | Supported | Preserves item order and multiplicity when an input also appears in a sibling member. | [Type resolver tests][typeResolverTests] pass on net472 and net10.0. Each full suite passes 138 tests with zero skips. | [#23][23] · [#50](https://github.com/xania/ObjectMapper/issues/50) |
 | JN09_01 | A decline yields base:x. A wrapper requests the next mapping once for its own pair and retains local overrides for nested arguments. | Partially supported | Decline and typed dependencies work. An ordinary same-pair dependency yields no value. | [Paired decline and mapper probes][composition], [rules][3] | [Explicit fallback](#explicit-fallback) · [#23][23] |
 | JN10_01 | Choose the first local match before either parent match. Keep the first parent match in the parent and sibling. | Partially supported | Flat order and independent lists work. The engine has no scope hierarchy. | [Paired order and isolation probe][composition], [rules][3] | [Scope lookup](#scope-lookup) · [#23][23] |
 | JN11_01 | Map two links to one child in a single operation. Both must reference the same new child and its parent must be the new root. | Supported | Checks shared references and writable back-references by identity. | [Paired tests][refs] use default MapTo and Json.NET PreserveReferencesHandling.Objects. Extends the [cycle test][cycle] from [#15][15]. | [#21][21] |
@@ -152,10 +153,10 @@ receives the source and its candidate receives the target type. Neither
 receives the member or item site. The type rule produces type:x twice
 and type:y, type:z. Recheck the expected row after site selection exists.
 
-For a separate [identity check][21], change Items in JN08_01 to
-`["x", "y"]` with the other properties unchanged. On both targets the
-mapped array was empty even with only the type rule, where type:x and
-type:y were expected. Review with [#13][13] and [#15][15].
+The [type resolver tests][typeResolverTests] use a target without converter
+attributes. JN08_01 maps non-overlapping items to `type:y`, `type:z`.
+JN08_02 keeps the same member inputs and maps overlapping items to `type:x`,
+`type:y`. A repeated item case yields `type:x` twice.
 
 ### Explicit fallback
 
@@ -245,6 +246,7 @@ work. The passing mapper characterization for JN11_04 records the defect.
 [22]: https://github.com/xania/ObjectMapper/issues/22
 [23]: https://github.com/xania/ObjectMapper/issues/23
 [composition]: Xania.ObjectMapper.Tests/CompositionTests.cs
+[typeResolverTests]: Xania.ObjectMapper.Tests/CompositionTests.cs#L68
 [engine]: ../src/Xania.ObjectMapper/Mapper.cs
 [12]: https://github.com/xania/ObjectMapper/issues/12
 [15]: https://github.com/xania/ObjectMapper/issues/15
