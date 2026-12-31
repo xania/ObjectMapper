@@ -12,6 +12,7 @@ namespace Xania.ObjectMapper
             Array.AsReadOnly(new Func<object, Type, IOption<IMapping>>[]
             {
                 new PrimitiveMappingResolver().Resolve,
+                new DictionaryMappingResolver().Resolve,
                 new EnumerableMappingResolver().Resolve,
                 new ObjectMappingResolver().Resolve
             });
