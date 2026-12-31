@@ -115,19 +115,44 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
-        public void JN10_01_IndependentListsSharingResolversStayIsolated()
+        public void JN10_01_ChildScopesKeepTheirRegistrationOrderAndDoNotAffectSiblings()
         {
             var box = new BoxResolver();
             var first = new MarkerResolver("parent");
             var second = new MarkerResolver("other");
             var parent = new Mapper(box, first, second);
-            var sibling = new Mapper(box, first, second);
-            var local = new Mapper(new MarkerResolver("a"), new MarkerResolver("b"), box, first, second);
+            IMappingResolver[] localRules = [new MarkerResolver("a"), new MarkerResolver("b")];
+            var local = parent.CreateScope(localRules);
+            var sibling = parent.CreateScope();
 
             Assert.That(parent.MapTo<Box>("x")?.Child.Value, Is.EqualTo("parent:x"));
             Assert.That(local.MapTo<Box>("x")?.Child.Value, Is.EqualTo("a:x"));
             Assert.That(sibling.MapTo<Box>("x")?.Child.Value, Is.EqualTo("parent:x"));
             Assert.That(parent.MapTo<Box>("x")?.Child.Value, Is.EqualTo("parent:x"));
+
+            Array.Reverse(localRules);
+            var reversed = parent.CreateScope(localRules);
+
+            Assert.That(reversed.MapTo<Box>("x")?.Child.Value, Is.EqualTo("b:x"));
+            Assert.That(local.MapTo<Box>("x")?.Child.Value, Is.EqualTo("a:x"));
+            Assert.That(sibling.MapTo<Box>("x")?.Child.Value, Is.EqualTo("parent:x"));
+            Assert.That(parent.MapTo<Box>("x")?.Child.Value, Is.EqualTo("parent:x"));
+        }
+
+        [TestCase("parent", "other")]
+        [TestCase("other", "parent")]
+        public void JN10_01_DecliningScopesFallBackToTheNearestAcceptingAncestor(string first, string second)
+        {
+            var root = new Mapper(new BoxResolver(), new MarkerResolver(first), new MarkerResolver(second));
+            var local = root.CreateScope(new MarkerResolver("a"), new MarkerResolver("b"));
+            var declining = root.CreateScope(new MarkerResolver(null), new MarkerResolver(null));
+            var grandchild = local.CreateScope(new MarkerResolver(null));
+
+            Assert.That(root.MapTo<Box>("x")?.Child.Value, Is.EqualTo($"{first}:x"));
+            Assert.That(declining.MapTo<Box>("x")?.Child.Value, Is.EqualTo($"{first}:x"));
+            Assert.That(declining.CreateScope().MapTo<Box>("x")?.Child.Value, Is.EqualTo($"{first}:x"));
+            Assert.That(local.MapTo<Box>("x")?.Child.Value, Is.EqualTo("a:x"));
+            Assert.That(grandchild.MapTo<Box>("x")?.Child.Value, Is.EqualTo("a:x"));
         }
 
         [Test]

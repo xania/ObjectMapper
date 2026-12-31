@@ -93,7 +93,7 @@ without implying incremental construction by the buffered adapter.
 | JN07_01 | For IAnimal and abstract Animal, map `dog` to Dog named Rex. Reject `unknown`, `cat` and Cat’s assembly-qualified name. | Supported | An assignable subtype still needs explicit approval. | [Paired tests][animals] use a Json.NET converter and a mapper resolver. Both allow only the literal `dog` and never resolve input as a type name. | [#21][21] |
 | JN08_01 | Expect type:x on Plain, member:x on Member and item:y, item:z on Items. | Partially supported | A type rule works across sites. Only Json.NET selects the site overrides. | [Paired markers][composition], [attributes][attrs] | [Site selection](#site-selection) · [#23][23] |
 | JN09_01 | A decline yields base:x. A wrapper requests the next mapping once for its own pair and retains local overrides for nested arguments. | Partially supported | Decline and typed dependencies work. An ordinary same-pair dependency yields no value. | [Paired decline and mapper probes][composition], [rules][3] | [Explicit fallback](#explicit-fallback) · [#23][23] |
-| JN10_01 | Choose the first local match before either parent match. Keep the first parent match in the parent and sibling. | Partially supported | Flat order and independent lists work. The engine has no scope hierarchy. | [Paired order and isolation probe][composition], [rules][3] | [Scope lookup](#scope-lookup) · [#23][23] |
+| JN10_01 | Choose the first local match before either parent match. Keep the first parent match in the parent and sibling. | Supported | Child scopes preserve registration order and fall back to the nearest accepting ancestor. Nested dependencies use the requesting scope. | [Scope ordering and isolation](Xania.ObjectMapper.Tests/CompositionTests.cs#L118) and [ancestor fallback](Xania.ObjectMapper.Tests/CompositionTests.cs#L144) pass on both targets. | [Scope lookup](#scope-lookup) · [#23][23] · [#52](https://github.com/xania/ObjectMapper/issues/52) |
 | JN11_01 | Map two links to one child in a single operation. Both must reference the same new child and its parent must be the new root. | Supported | Checks shared references and writable back-references by identity. | [Paired tests][refs] use default MapTo and Json.NET PreserveReferencesHandling.Objects. Extends the [cycle test][cycle] from [#15][15]. | [#21][21] |
 | JN11_02 | On the JN11_01 graph, explicitly ignore loops. Keep both children’s values and omit each Parent edge. | Missing | A caller may need an acyclic result. | [Json.NET test][refs] verifies absent keys with ReferenceLoopHandling.Ignore. MapTo restores Parent and offers no ignore policy. | [#23][23] |
 | JN11_03 | On the same graph, explicitly reject the cycle. | Missing | Callers need to detect a loop without silently dropping an edge. | [Json.NET test][refs] expects JsonSerializationException with ReferenceLoopHandling.Error. MapTo completes JN11_01 and offers no reject policy. | [#23][23] |
@@ -159,16 +159,17 @@ with local:x. All construction consumes engine-supplied values.
 ### Scope lookup
 
 Json.NET settings converters and mapper resolvers both select the first
-match in either registration order. The isolation probe manually supplies
-three lists sharing resolver instances. BoxResolver declares a Marker
-dependency, so the nested result also checks the active list.
+match in either registration order. With `Mapper.CreateScope`, the root
+registers BoxResolver and Marker rules `parent` then `other`. The first
+child registers `a` then `b`, and the sibling inherits the root rules.
+Mapping `"x"` to Box in the root, first child, sibling, and root again
+yields `parent:x`, `a:x`, `parent:x`, and `parent:x` in `Child.Value`.
+Reversing the local rules in a new child yields `b:x` there. A decline
+falls back to the nearest accepting ancestor. Reversing root order yields
+`other:x` wherever lookup reaches that root.
 
-Repeat with actual scopes when available. Register BoxResolver and ordered
-Marker rules parent, other in the root. Create two children and register
-a, b only in the first. Map "x" to Box in root, first child, sibling and
-root again. Expect parent:x, a:x, parent:x, parent:x. Reverse the child
-order to get b:x only there. Decline both local rules to get parent:x,
-then reverse the root order to get other:x wherever lookup reaches root.
+The full Release suite passed 137 tests with zero skips on each of
+`net472` and `net10.0`. See [final triage #23][23].
 
 ## Construction audit notes
 
