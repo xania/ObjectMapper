@@ -319,7 +319,7 @@ namespace Xania.ObjectMapper
             }
 
             if (targetType.IsGenericType && targetType.GetGenericTypeDefinition() == typeof(List<>))
-                return CreateListMapping(items, targetType).Some();
+                return MappingResult<IMapping>.Success(CreateListMapping(items, targetType));
 
             var enumerableType = GetInterfaces(targetType).Where(IsEnumerableType).FirstOrDefault();
             if (enumerableType != null)
