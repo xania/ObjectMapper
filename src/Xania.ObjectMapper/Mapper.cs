@@ -71,14 +71,8 @@ namespace Xania.ObjectMapper
 
         private class RootMapResult : MapResult
         {
-            public object? Obj { get; }
-            public Type Type { get; }
-
-            public RootMapResult(object? obj, Type type)
-                : base(new MappingKey(obj, type))
+            public RootMapResult(MappingKey key) : base(key)
             {
-                Obj = obj;
-                Type = type;
             }
         }
 
@@ -103,11 +97,14 @@ namespace Xania.ObjectMapper
         private class ResolvedMapResult : MapResult
         {
             public IMapping Mapping { get; }
+            public IReadOnlyList<(string Name, MappingKey Key, PropertyDependency? Property)> Dependencies { get; }
             public Action<object?>? SetBackReferences { get; set; }
 
-            public ResolvedMapResult(MappingKey key, IMapping mapping) : base(key)
+            public ResolvedMapResult(MappingKey key, IMapping mapping,
+                IReadOnlyList<(string Name, MappingKey Key, PropertyDependency? Property)> dependencies) : base(key)
             {
                 Mapping = mapping;
+                Dependencies = dependencies;
             }
         }
 
@@ -152,7 +149,7 @@ namespace Xania.ObjectMapper
             var cache = new Map<MappingKey, object?>();
 
             var stack = new Stack<MapResult>();
-            var rootMap = new RootMapResult(obj, targetType);
+            var rootMap = new RootMapResult(new MappingKey(obj, targetType));
             stack.Push(rootMap);
 
             while (stack.Count > 0)
@@ -163,24 +160,28 @@ namespace Xania.ObjectMapper
 
                 if (curr is RootMapResult root)
                 {
-                    if (root.Obj != null)
+                    if (root.Key.Source != null)
                     {
-                        var mapping = FindMapping(root.Obj, root.Type);
+                        var mapping = FindMapping(root.Key.Source, root.Key.TargetType);
                         if (mapping.IsSome)
                             stack.Push(new DependencyMapResult(root.Key, mapping.Value!));
                     }
                 }
                 else if (curr is DependencyMapResult dependencyMap)
                 {
-                    stack.Push(new ResolvedMapResult(dependencyMap.Key, dependencyMap.Mapping));
-                    foreach (var dependency in dependencyMap.Mapping.Dependencies)
+                    var dependencies = dependencyMap.Mapping.Dependencies
+                        .Select(dep => (dep.Name, Key: new MappingKey(dep.Value, dep.TargetType),
+                            Property: dep as PropertyDependency))
+                        .ToArray();
+                    stack.Push(new ResolvedMapResult(dependencyMap.Key, dependencyMap.Mapping, dependencies));
+                    foreach (var dependency in dependencies)
                     {
                         // A writable back-reference must wait until its ancestor has been created.
-                        if (dependencyMap.Mapping is ObjectMapping && dependency is PropertyDependency property
-                            && property.Value != null && !property.Property.IsReadOnly)
+                        if (dependencyMap.Mapping is ObjectMapping && dependency.Property is { } property
+                            && dependency.Key.Source != null && !property.Property.IsReadOnly)
                         {
                             var ancestor = stack.OfType<ResolvedMapResult>().FirstOrDefault(pending =>
-                                ReferenceEquals(pending.Key.Source, property.Value) && pending.Key.TargetType == property.TargetType);
+                                pending.Key.Equals(dependency.Key));
                             if (ancestor != null)
                             {
                                 ancestor.SetBackReferences += target =>
@@ -193,17 +194,12 @@ namespace Xania.ObjectMapper
                             }
                         }
 
-                        var rootMapResult = new RootMapResult(dependency.Value, dependency.TargetType);
-                        stack.Push(rootMapResult);
+                        stack.Push(new RootMapResult(dependency.Key));
                     }
                 }
                 else if (curr is ResolvedMapResult resolved)
                 {
-                    var deps =
-                        from dep in resolved.Mapping.Dependencies
-                        let key = new MappingKey(dep.Value, dep.TargetType)
-                        let value = cache[key]
-                        select Pair.Create(dep.Name, value);
+                    var deps = resolved.Dependencies.Select(dep => Pair.Create(dep.Name, cache[dep.Key]));
 
                     var instance = resolved.Mapping.Create(new Values(deps));
                     if (instance.IsSome)

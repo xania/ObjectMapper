@@ -194,7 +194,9 @@ then reverse the root order to get other:x wherever lookup reaches root.
 
 For the [final audit][23], selectable loop handling (JN11_02–03) remains
 separate engine work. The JN11_04 regression verifies reference identity
-in the operation cache.
+in the operation cache. The full Release suites, including JN11_01, JN11_04,
+the original cycle regression from [#15][15], and deferred dependency
+resolution, each passed 136 tests with zero skips on `net472` and `net10.0`.
 
 [pair]: Xania.ObjectMapper.Tests/ConversionTests.cs#L9
 [collections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L129-L154

@@ -83,6 +83,18 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
+        public void DeferredDependenciesProvideResolvedValues()
+        {
+            var dependencies = new[] { 42 }.Select(id => new Dependency<int>("id", id));
+            var mapping = new GenericMapping(values =>
+                values["id"].Select(id => (object?)new Node((int)id!)), dependencies);
+
+            var node = new Mapper(new Resolver()).MapTo<Node>(new Candidate(typeof(Node), mapping));
+
+            Assert.That(node?.Id, Is.EqualTo(42));
+        }
+
+        [Test]
         public void ResolvedNullIsAvailableToCustomConstruction()
         {
             var label = new Dependency<Label?>("label", new Candidate(typeof(Label), Mapping.Constant(null)));
