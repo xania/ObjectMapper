@@ -297,10 +297,12 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
-        public void JN06_06_CannotCastArrayToConcreteList()
+        public void JN06_06_CreatesConcreteList()
         {
-            Action map = () => new[] { "2", "1", "2" }.MapTo<List<int>>();
-            Assert.That(Assert.Throws<MappingException>(map)?.InnerException, Is.TypeOf<InvalidCastException>());
+            var result = ConvertRequired<List<int>>(new[] { "2", "1", "2" });
+
+            Assert.That(result, Is.AssignableTo<List<int>>());
+            Assert.That(result, Is.EqualTo(new[] { 2, 1, 2 }));
         }
 
         [Test]
