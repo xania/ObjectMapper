@@ -43,20 +43,24 @@ namespace Xania.ObjectMapper
 
         private sealed class MappingKey
         {
-            public MappingKey(object? source, Type targetType)
+            public MappingKey(object? source, Type targetType, int startIndex = 0)
             {
                 Source = source;
                 TargetType = targetType;
+                StartIndex = startIndex;
             }
 
             public object? Source { get; }
             public Type TargetType { get; }
+            // Continuations have their own cache and cycle identity within the operation.
+            public int StartIndex { get; }
 
             public override bool Equals(object? obj) =>
-                obj is MappingKey other && ReferenceEquals(Source, other.Source) && TargetType == other.TargetType;
+                obj is MappingKey other && ReferenceEquals(Source, other.Source) && TargetType == other.TargetType
+                && StartIndex == other.StartIndex;
 
             public override int GetHashCode() =>
-                (Source == null ? 0 : RuntimeHelpers.GetHashCode(Source)) ^ TargetType.GetHashCode();
+                (Source == null ? 0 : RuntimeHelpers.GetHashCode(Source)) ^ TargetType.GetHashCode() ^ StartIndex;
         }
 
         abstract class MapResult
@@ -79,10 +83,26 @@ namespace Xania.ObjectMapper
         private class DependencyMapResult : MapResult
         {
             public IMapping Mapping { get; }
+            public int ResolverIndex { get; }
 
-            public DependencyMapResult(MappingKey key, IMapping mapping) : base(key)
+            public DependencyMapResult(MappingKey key, IMapping mapping, int resolverIndex) : base(key)
             {
                 Mapping = mapping;
+                ResolverIndex = resolverIndex;
+            }
+
+            public MappingKey GetDependencyKey(IDependency dependency)
+            {
+                var source = dependency.Value;
+                var targetType = dependency.TargetType;
+                if (dependency is not Dependency { IsNextMatch: true })
+                    return new MappingKey(source, targetType);
+
+                if (!ReferenceEquals(source, Key.Source) || targetType != Key.TargetType)
+                    throw new MappingException(Key.Source?.GetType(), Key.TargetType,
+                        "A next-match dependency must use the current source instance and target type.");
+
+                return new MappingKey(source, targetType, ResolverIndex + 1);
             }
         }
 
@@ -158,17 +178,17 @@ namespace Xania.ObjectMapper
                 {
                     if (root.Key.Source != null)
                     {
-                        var mapping = FindMapping(root.Key.Source, root.Key.TargetType);
+                        var mapping = FindMapping(root.Key.Source, root.Key.TargetType, root.Key.StartIndex);
                         if (mapping.Error is { } error)
                             return MappingResult<object?>.Failure(error);
                         if (mapping.Status == MappingResultStatus.Success)
-                            stack.Push(new DependencyMapResult(root.Key, mapping.Value));
+                            stack.Push(new DependencyMapResult(root.Key, mapping.Value.Mapping, mapping.Value.Index));
                     }
                 }
                 else if (curr is DependencyMapResult dependencyMap)
                 {
                     var dependencies = dependencyMap.Mapping.Dependencies
-                        .Select(dep => (Declaration: dep, Key: new MappingKey(dep.Value, dep.TargetType)))
+                        .Select(dep => (Declaration: dep, Key: dependencyMap.GetDependencyKey(dep)))
                         .ToArray();
                     stack.Push(new ResolvedMapResult(dependencyMap.Key, dependencyMap.Mapping, dependencies));
                     foreach (var dependency in dependencies)
@@ -220,16 +240,18 @@ namespace Xania.ObjectMapper
                 : MappingResult<object?>.NoMatch();
         }
 
-        private MappingResult<IMapping> FindMapping(object source, Type targetType)
+        private MappingResult<(IMapping Mapping, int Index)> FindMapping(object source, Type targetType, int startIndex)
         {
-            foreach (var resolver in _resolvers)
+            for (var index = startIndex; index < _resolvers.Count; index++)
             {
-                var mapping = resolver(source, targetType);
-                if (mapping.Status != MappingResultStatus.NoMatch)
-                    return mapping;
+                var mapping = _resolvers[index](source, targetType);
+                if (mapping.Error is { } error)
+                    return MappingResult<(IMapping, int)>.Failure(error);
+                if (mapping.Status == MappingResultStatus.Success)
+                    return MappingResult<(IMapping, int)>.Success((mapping.Value, index));
             }
 
-            return MappingResult<IMapping>.NoMatch();
+            return MappingResult<(IMapping, int)>.NoMatch();
         }
     }
 

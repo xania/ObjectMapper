@@ -93,8 +93,8 @@ without implying incremental construction by the buffered adapter.
 | JN07_01 | For IAnimal and abstract Animal, map `dog` to Dog named Rex. Reject `unknown`, `cat` and Cat’s assembly-qualified name. | Supported | An assignable subtype still needs explicit approval. | [Paired tests][animals] use a Json.NET converter and a mapper resolver. Both allow only the literal `dog` and never resolve input as a type name. | [#21][21] |
 | JN08_01 | Expect type:x on Plain, member:x on Member and item:y, item:z on Items. | Partially supported | A type rule works across sites. Only Json.NET selects the site overrides. | [Paired markers][composition], [attributes][attrs] | [Site selection](#site-selection) · [#23][23] |
 | JN08_02 | With only the type resolver, map overlapping items `["x", "y"]` to `["type:x", "type:y"]`. | Supported | Preserves item order and multiplicity when an input also appears in a sibling member. | [Type resolver tests][typeResolverTests] pass on net472 and net10.0. Each full suite passes 138 tests with zero skips. | [#23][23] · [#50](https://github.com/xania/ObjectMapper/issues/50) |
-| JN09_01 | A decline yields base:x. A wrapper requests the next mapping once for its own pair and retains local overrides for nested arguments. | Partially supported | Decline and typed dependencies work. An ordinary same-pair dependency yields no value. | [Paired decline and mapper probes][composition], [rules][3] | [Explicit fallback](#explicit-fallback) · [#23][23] |
-| JN10_01 | Choose the first local match before either parent match. Keep the first parent match in the parent and sibling. | Supported | Child scopes preserve registration order and fall back to the nearest accepting ancestor. Nested dependencies use the requesting scope. | [Scope ordering and isolation](Xania.ObjectMapper.Tests/CompositionTests.cs#L135) and [ancestor fallback](Xania.ObjectMapper.Tests/CompositionTests.cs#L161) pass on both targets. | [Scope lookup](#scope-lookup) · [#23][23] · [#52](https://github.com/xania/ObjectMapper/issues/52) |
+| JN09_01 | A declining Box wrapper yields the parent Box. An accepting wrapper requests the next match once for its own pair. Both retain the child Marker rule. | Supported | The engine resumes after the accepting resolver for the explicit dependency and uses the requesting scope for ordinary dependencies. | [Next-match tests](Xania.ObjectMapper.Tests/CompositionTests.cs#L152) pass on both targets. Each full Release suite passes 144 tests with zero skips. | [Explicit fallback](#explicit-fallback) · [#23][23] · [#53](https://github.com/xania/ObjectMapper/issues/53) |
+| JN10_01 | Choose the first local match before either parent match. Keep the first parent match in the parent and sibling. | Supported | Child scopes preserve registration order and fall back to the nearest accepting ancestor. Nested dependencies use the requesting scope. | [Scope ordering and isolation](Xania.ObjectMapper.Tests/CompositionTests.cs#L194) and [ancestor fallback](Xania.ObjectMapper.Tests/CompositionTests.cs#L220) pass on both targets. | [Scope lookup](#scope-lookup) · [#23][23] · [#52](https://github.com/xania/ObjectMapper/issues/52) |
 | JN11_01 | Map two links to one child in a single operation. Both must reference the same new child and its parent must be the new root. | Supported | Checks shared references and writable back-references by identity. | [Paired tests][refs] use default MapTo and Json.NET PreserveReferencesHandling.Objects. Extends the [cycle test][cycle] from [#15][15]. | [#21][21] |
 | JN11_02 | On the JN11_01 graph, explicitly ignore loops. Keep both children’s values and omit each Parent edge. | Missing | A caller may need an acyclic result. | [Json.NET test][refs] verifies absent keys with ReferenceLoopHandling.Ignore. MapTo restores Parent and offers no ignore policy. | [#23][23] |
 | JN11_03 | On the same graph, explicitly reject the cycle. | Missing | Callers need to detect a loop without silently dropping an edge. | [Json.NET test][refs] expects JsonSerializationException with ReferenceLoopHandling.Error. MapTo completes JN11_01 and offers no reject policy. | [#23][23] |
@@ -141,21 +141,14 @@ JN08_02 keeps the same member inputs and maps overlapping items to `type:x`,
 
 ### Explicit fallback
 
-In the paired decline case the first candidate rejects the input
-(`CanConvert` returns false or `Resolve` returns None). No wrapper runs.
-In the mapper probe the wrapper accepts, declares the original string
-and Marker type as an ordinary dependency, and runs Create once with
-no inner result. [Map][engine] skips a pair already pending on its stack.
-There is no dependency instruction to resume after the current candidate.
-
-To test that missing operation, map "x" to Box in a child scope. Register
-a child Box wrapper and a child string-to-Marker rule labeled local.
-In the parent register BoxResolver and a Marker rule labeled parent.
-Have the wrapper declare a next-match dependency for the same "x" and
-Box pair. Only that request skips the wrapper. Expect one wrapper creation
-around one parent Box whose Child.Value is local:x. A fresh child request
-must wrap once again. A declining wrapper must yield the unwrapped Box
-with local:x. All construction consumes engine-supplied values.
+For `"x"` to Box, the child registers a Box wrapper and the Marker rule
+`local`. The parent registers BoxResolver and the Marker rule `parent`.
+The wrapper declares `Dependency<Box>.NextMatch` for the original source
+instance. Each child request returns one wrapper around one parent Box
+whose `Child.Value` is `local:x`. When the wrapper declines, the child
+request returns the unwrapped Box with the same marker. A resolver failure
+during continuation is returned to the caller. An ordinary same-pair
+dependency remains unresolved while the pair is active.
 
 ### Scope lookup
 

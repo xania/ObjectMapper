@@ -79,7 +79,7 @@ namespace Xania.ObjectMapper.Tests
             Assert.That(Array.ConvertAll(mapped!.Items, item => item.Value), Is.EqualTo(new[] { $"type:{first}", $"type:{second}" }));
         }
 
-        private sealed class Box(Marker child)
+        private class Box(Marker child)
         {
             public Marker Child { get; } = child;
         }
@@ -129,6 +129,65 @@ namespace Xania.ObjectMapper.Tests
         public void JN09_01_DecliningCandidateLeavesNextMatchUnwrapped()
         {
             AssertOrder(null, "base", "base:x");
+        }
+
+        private sealed class WrappedBox(Box inner) : Box(inner.Child)
+        {
+            public Box Inner { get; } = inner;
+        }
+
+        private sealed class BoxWrapperResolver(bool accepts) : IMappingResolver
+        {
+            public MappingResult<IMapping> Resolve(object obj, Type targetType)
+            {
+                if (!accepts || targetType != typeof(Box) || obj is not string)
+                    return MappingResult<IMapping>.NoMatch();
+
+                var next = Dependency<Box>.NextMatch("inner", obj);
+                return MappingResult<IMapping>.Success(Mapping.Custom([next], values => new WrappedBox(values.Get(next))));
+            }
+        }
+
+        [Test]
+        public void JN09_01_NextMatchWrapsOncePerRequestAndRetainsLocalDependencies()
+        {
+            var parent = new Mapper(new BoxResolver(), new MarkerResolver("parent"));
+            var child = parent.CreateScope(new BoxWrapperResolver(false), new BoxWrapperResolver(true), new MarkerResolver("local"));
+
+            var first = child.MapTo<Box>("x") as WrappedBox;
+            var second = child.MapTo<Box>("x") as WrappedBox;
+
+            Assert.That(first?.Inner, Is.TypeOf<Box>());
+            Assert.That(first!.Inner.Child.Value, Is.EqualTo("local:x"));
+            Assert.That(second?.Inner, Is.TypeOf<Box>());
+            Assert.That(second!.Inner.Child.Value, Is.EqualTo("local:x"));
+            Assert.That(second, Is.Not.SameAs(first));
+            Assert.That(second.Inner, Is.Not.SameAs(first.Inner));
+        }
+
+        [Test]
+        public void JN09_01_DecliningBoxWrapperLeavesParentBoxUnwrapped()
+        {
+            var parent = new Mapper(new BoxResolver(), new MarkerResolver("parent"));
+            var child = parent.CreateScope(new BoxWrapperResolver(false), new MarkerResolver("local"));
+
+            var result = child.MapTo<Box>("x");
+
+            Assert.That(result, Is.TypeOf<Box>());
+            Assert.That(result!.Child.Value, Is.EqualTo("local:x"));
+        }
+
+        [Test]
+        public void JN09_01_NextMatchPropagatesFailure()
+        {
+            var error = new MappingException(typeof(string), typeof(Box), "Parent mapping failed.");
+            var parent = Mapper.FromResolvers((_, _) => MappingResult<IMapping>.Failure(error), new BoxResolver().Resolve);
+            var child = parent.CreateScope(new BoxWrapperResolver(true), new MarkerResolver("local"));
+
+            var result = child.Map<Box>("x");
+
+            Assert.That(result.Status, Is.EqualTo(MappingResultStatus.Failure));
+            Assert.That(result.Error, Is.SameAs(error));
         }
 
         [Test]
