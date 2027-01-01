@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Newtonsoft.Json;
 using NUnit.Framework;
 
@@ -188,6 +188,45 @@ namespace Xania.ObjectMapper.Tests
 
             Assert.That(result.Status, Is.EqualTo(MappingResultStatus.Failure));
             Assert.That(result.Error, Is.SameAs(error));
+        }
+
+        private sealed class BoxTarget
+        {
+            public string Name { get; set; } = "kept";
+            public Box? Box { get; set; }
+        }
+
+        [Test]
+        public void NextMatchDuringPopulatePreservesSelectedUpdateAndScopeRules()
+        {
+            var parent = new Mapper(new BoxResolver(), new MarkerResolver("parent"));
+            var child = parent.CreateScope(new BoxWrapperResolver(true), new MarkerResolver("local"));
+            var destination = new BoxTarget();
+            var result = child.Populate(new { Box = "x" }, destination);
+
+            Assert.That(result.Value, Is.SameAs(destination));
+            Assert.That(destination.Box, Is.TypeOf<WrappedBox>());
+            Assert.That(destination.Box!.Child.Value, Is.EqualTo("local:x"));
+            Assert.That(destination.Name, Is.EqualTo("kept"));
+        }
+
+        [Test]
+        public void NextMatchFailureDuringPopulateUsesInputPathAndLeavesDestinationUnchanged()
+        {
+            var cause = new FormatException("Bad box");
+            var error = new MappingException(typeof(string), typeof(Box), "Parent mapping failed.", cause);
+            var parent = Mapper.FromResolvers((_, type) => type == typeof(Box)
+                ? MappingResult<IMapping>.Failure(error) : MappingResult<IMapping>.NoMatch());
+            var child = parent.CreateScope(new BoxWrapperResolver(true));
+            var old = new Box(new Marker("old"));
+            var destination = new BoxTarget { Box = old };
+            var result = child.Populate(new { Name = "new", Box = "x" }, destination);
+
+            Assert.That(result.Status, Is.EqualTo(MappingResultStatus.Failure));
+            Assert.That(result.Error?.Path, Is.EqualTo("Box"));
+            Assert.That(result.Error?.InnerException, Is.SameAs(cause));
+            Assert.That(destination.Name, Is.EqualTo("kept"));
+            Assert.That(destination.Box, Is.SameAs(old));
         }
 
         [Test]

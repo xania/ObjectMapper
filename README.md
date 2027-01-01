@@ -118,5 +118,17 @@ failure. A null source succeeds for reference and nullable targets and
 fails for non-nullable value types. Both `MapTo` forms return the successful
 value or throw `MappingException`. See the [migration notes](tests/MappingBaseline.md#entry-point-changes-in-37).
 
+Use `Mapper.Default.Populate(source, destination)` to update an existing
+object and receive a `MappingResult` for that instance. Only selected members
+are updated. A configured `ObjectMapping` supplies the member selection.
+A selected custom mapping without an `ObjectMapping` member plan yields
+`NoMatch` for Populate. A selected null clears a nullable or reference member, and a
+conversion failure leaves the existing destination untouched. Exceptions
+from property setters can still occur after earlier assignments.
+`MappingException.Path` identifies the failing input member or collection
+element. It is empty for a failure at the root.
+
+
+See the [public API audit and migration notes](tests/MappingBaseline.md#public-api-audit-in-40).
 See the [supported API and migration guide](MIGRATION.md) for resolver setup,
 breaking changes, and before-and-after examples.

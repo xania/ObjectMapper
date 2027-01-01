@@ -341,7 +341,9 @@ namespace Xania.ObjectMapper.Tests
         public void JN01_02_RejectsOverflowAndMalformedText()
         {
             Assert.That(Assert.Throws<MappingException>(() => ConvertTo<byte>(256))?.InnerException, Is.TypeOf<OverflowException>());
-            Assert.That(Assert.Throws<MappingException>(() => ConvertTo<int>("abc"))?.InnerException, Is.TypeOf<FormatException>());
+            var error = Assert.Throws<MappingException>(() => ConvertTo<int>("abc"));
+            Assert.That(error?.InnerException, Is.TypeOf<FormatException>());
+            Assert.That(error?.Path, Is.Empty);
         }
 
         [Test]
@@ -354,9 +356,9 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
-        public void JN02_01_ExplicitNullPreservesInitializer()
+        public void JN02_01_ExplicitNullClearsInitializer()
         {
-            Assert.That(ConvertTo<Defaults>(new { Count = (int?)null })?.Count, Is.EqualTo(7));
+            Assert.That(ConvertTo<Defaults>(new { Count = (int?)null })?.Count, Is.Null);
         }
 
         [Test]
