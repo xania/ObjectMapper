@@ -3,6 +3,7 @@ Xania.ObjectMapper.Dependency | public property Name get_Name() -> System.String
 Xania.ObjectMapper.Dependency | public property Source get_Source() -> System.Object?
 Xania.ObjectMapper.Dependency | public property TargetType get_TargetType() -> System.Type
 Xania.ObjectMapper.Dependency<T> | public .ctor(System.String name, System.Object? source)
+Xania.ObjectMapper.Dependency<T> | public static NextMatch(System.String name, System.Object source) -> Xania.ObjectMapper.Dependency<T>
 Xania.ObjectMapper.IDependency | public abstract property Name get_Name() -> System.String
 Xania.ObjectMapper.IDependency | public abstract property TargetType get_TargetType() -> System.Type
 Xania.ObjectMapper.IDependency | public abstract property Value get_Value() -> System.Object?

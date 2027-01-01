@@ -7,9 +7,9 @@ outcome, the reason for checking it, evidence and the next assessment.
 
 ## Final assessment
 
-All 14 groups have 41 scenario rows: 1 adapter-specific, 5 intentionally different, 2 missing, 7 partially supported, 26 supported. Classification records actual mapped behavior and explicitly approved differences, not a claim of full Json.NET parity.
+All 14 groups have 41 scenario rows: 1 adapter-specific, 5 intentionally different, 2 missing, 6 partially supported, 27 supported. Classification records actual mapped behavior and explicitly approved differences, not a claim of full Json.NET parity.
 
-Historical evidence: the [retained matrix CI](https://github.com/xania/ObjectMapper/actions/runs/53110292498) for `bb6e078` passed 145 tests on each of net472 and net10.0, with zero failures and zero skips. The [trusted default-branch CI](https://github.com/xania/ObjectMapper/actions/runs/53197449261) for `97fde5d` passed 160 on each target with zero failures/skips, including the merged scope and selected-update regressions; build, packaging and consumers passed. This integrated matrix adapts the six paired cases for JN06_07 and JN13_02 to current behavior. In a separate targeted diagnostic, the exact paired test source from the integrated revision compiled against the verified default-branch package with zero warnings/errors; all six JN06_07/JN13_02 cases passed on each of net472 and net10.0, without skips. The standard full solution restore on the local runner was blocked by NuGet vulnerability-metadata retrieval (NU1900); required full CI still must pass on this integrated revision. Neither the earlier full counts nor this targeted diagnostic is its full verification result.
+Historical evidence: the [retained matrix CI](https://github.com/xania/ObjectMapper/actions/runs/53110292498) for `bb6e078` passed 145 tests on each of net472 and net10.0, with zero failures and zero skips. The [trusted default-branch CI](https://github.com/xania/ObjectMapper/actions/runs/53197449261) for `97fde5d` passed 160 on each target with zero failures/skips, including the merged scope and selected-update regressions; build, packaging and consumers passed. The [merged #53 PR CI](https://github.com/xania/ObjectMapper/actions/runs/53197900659) for a97c409 passed 165 tests on each target with zero failures/skips, including explicit next-match and scope regressions. This integrated matrix adapts the six paired cases for JN06_07 and JN13_02 to current behavior. In a separate targeted diagnostic, the exact paired test source from the integrated revision compiled against the verified default-branch package with zero warnings/errors; all six JN06_07/JN13_02 cases passed on each of net472 and net10.0, without skips. The standard full solution restore on the local runner was blocked by NuGet vulnerability-metadata retrieval (NU1900); required full CI still must pass on this integrated revision. Neither the earlier full counts nor this targeted diagnostic is its full verification result.
 
 Use the scenario method name to reproduce a case, e.g. `dotnet test Xania.ObjectMapper.sln -c Release --no-build --filter FullyQualifiedName~JN13_02`. The full regression suite verifies baseline cases, paired cases and current public result contracts.
 
@@ -102,8 +102,8 @@ without implying incremental construction by the buffered adapter.
 | JN07_01 | For IAnimal and abstract Animal, map `dog` to Dog named Rex. Reject `unknown`, `cat` and Cat’s assembly-qualified name. | Supported | An assignable subtype still needs explicit approval. | [Paired tests][animals] use a Json.NET converter and a mapper resolver. Both allow only the literal `dog` and never resolve input as a type name. | [#21][21] |
 | JN08_01 | Expect type:x on Plain, member:x on Member and item:y, item:z on Items. | Partially supported | A type rule works across sites. Only Json.NET selects the site overrides. | [Paired markers][composition], [attributes][attrs] | [Site selection](#site-selection) · [#23][23] |
 | JN08_02 | With only the type resolver, map overlapping items `["x", "y"]` to `["type:x", "type:y"]`. | Supported | Preserves item order and multiplicity when an input also appears in a sibling member. | [Type resolver tests][typeResolverTests] pass on net472 and net10.0. Each full suite passes 138 tests with zero skips. | [#50][50] (closed) |
-| JN09_01 | A decline yields base:x. A wrapper requests the next mapping once for its own pair and retains local overrides for nested arguments. | Partially supported | Decline and typed dependencies work. An ordinary same-pair dependency yields no value. | [Paired decline and mapper probes][composition], [rules][3] | [Explicit fallback](#explicit-fallback) · [#53][53] |
-| JN10_01 | Choose the first local match before either parent match. Keep the first parent match in the parent and sibling. | Supported | Child scopes preserve registration order and fall back to the nearest accepting ancestor. Nested dependencies use the requesting scope. | [Scope ordering and isolation](Xania.ObjectMapper.Tests/CompositionTests.cs#L135) and [ancestor fallback](Xania.ObjectMapper.Tests/CompositionTests.cs#L161) pass on both targets. | [Scope lookup](#scope-lookup) and [#52][52] (closed) |
+| JN09_01 | A declining Box wrapper yields the parent Box. An accepting wrapper requests the next match once for its own pair. Both retain the child Marker rule. | Supported | The engine resumes after the accepting resolver for the explicit dependency and uses the requesting scope for ordinary dependencies. | [Next-match tests](Xania.ObjectMapper.Tests/CompositionTests.cs#L152) pass on both targets. [Merged #53 PR CI](https://github.com/xania/ObjectMapper/actions/runs/53197900659) passed 165 tests on each target with zero skips. | [Explicit fallback](#explicit-fallback) · [#53][53] (closed) |
+| JN10_01 | Choose the first local match before either parent match. Keep the first parent match in the parent and sibling. | Supported | Child scopes preserve registration order and fall back to the nearest accepting ancestor. Nested dependencies use the requesting scope. | [Scope ordering and isolation](Xania.ObjectMapper.Tests/CompositionTests.cs#L233) and [ancestor fallback](Xania.ObjectMapper.Tests/CompositionTests.cs#L259) pass on both targets. | [Scope lookup](#scope-lookup) and [#52][52] (closed) |
 | JN11_01 | Map two links to one child in a single operation. Both must reference the same new child and its parent must be the new root. | Supported | Checks shared references and writable back-references by identity. | [Paired tests][refs] use default MapTo and Json.NET PreserveReferencesHandling.Objects. Extends the [cycle test][cycle] from [#15][15]. | [#21][21] |
 | JN11_02 | On the JN11_01 graph, explicitly ignore loops. Keep both children’s values and omit each Parent edge. | Intentionally different | Approved default preserves cycle identity; optional ignore mode is outside scope. | [Json.NET test][refs] verifies absent keys with ReferenceLoopHandling.Ignore. MapTo restores Parent and offers no ignore policy. | [#23][23] |
 | JN11_03 | On the same graph, explicitly reject the cycle. | Intentionally different | Approved default preserves cycle identity; optional reject mode is outside scope. | [Json.NET test][refs] expects JsonSerializationException with ReferenceLoopHandling.Error. MapTo completes JN11_01 and offers no reject policy. | [#23][23] |
@@ -150,7 +150,7 @@ dotnet test tests/Xania.ObjectMapper.Tests/Xania.ObjectMapper.Tests.csproj -c Re
 For [#20][20], run the [full suite](../README.md#build-and-test) and inspect
 [CompositionTests][composition] by matrix ID. Paired cases exercise the same
 inputs in one test. Scope and fallback expectations come from [#3][3].
-The site-selection and explicit next-match gaps remain for [final triage][23] and [resolver API review][12]; scope lookup is now implemented.
+The site-selection gap remains for [final triage][23] and [resolver API review][12]; scope lookup and explicit next-match are now implemented.
 
 ### Site selection
 
@@ -168,21 +168,14 @@ JN08_02 keeps the same member inputs and maps overlapping items to `type:x`,
 
 ### Explicit fallback
 
-In the paired decline case the first candidate rejects the input
-(`CanConvert` returns false or `Resolve` returns None). No wrapper runs.
-In the mapper probe the wrapper accepts, declares the original string
-and Marker type as an ordinary dependency, and runs Create once with
-no inner result. [Map][engine] skips a pair already pending on its stack.
-There is no dependency instruction to resume after the current candidate.
-
-To test that missing operation, map "x" to Box in a child scope. Register
-a child Box wrapper and a child string-to-Marker rule labeled local.
-In the parent register BoxResolver and a Marker rule labeled parent.
-Have the wrapper declare a next-match dependency for the same "x" and
-Box pair. Only that request skips the wrapper. Expect one wrapper creation
-around one parent Box whose Child.Value is local:x. A fresh child request
-must wrap once again. A declining wrapper must yield the unwrapped Box
-with local:x. All construction consumes engine-supplied values.
+For `"x"` to Box, the child registers a Box wrapper and the Marker rule
+`local`. The parent registers BoxResolver and the Marker rule `parent`.
+The wrapper declares `Dependency<Box>.NextMatch` for the original source
+instance. Each child request returns one wrapper around one parent Box
+whose `Child.Value` is `local:x`. When the wrapper declines, the child
+request returns the unwrapped Box with the same marker. A resolver failure
+during continuation is returned to the caller. An ordinary same-pair
+dependency remains unresolved while the pair is active.
 
 ### Scope lookup
 
@@ -196,7 +189,7 @@ Reversing the local rules in a new child yields `b:x` there. A decline
 falls back to the nearest accepting ancestor. Reversing root order yields
 `other:x` wherever lookup reaches that root.
 
-The full Release suite passed 140 tests with zero skips on each of
+Earlier scope assessment: the full Release suite passed 140 tests with zero skips on each of
 `net472` and `net10.0`. See [final triage #23][23].
 
 ## Construction audit notes
@@ -239,11 +232,11 @@ separately rather than required for closing the inventory.
 | JN08_02 | [#50][50] | Closed: repeated inputs test passes. |
 | JN11_04 | [#51][51] | Closed: distinct reference identity test passes; retain #15 cycle regression. |
 | JN10_01 | [#52][52] | Closed: hierarchical scope lookup and isolation merged; retain the scope tests. |
-| JN09_01 | [#53][53] | Open: explicit next-match fallback only. Both #39 and #52 are closed; no remaining dependency on them. |
+| JN09_01 | [#53][53] | Closed: explicit next-match fallback and failure propagation merged; retain the same-pair control, wrapper and child scope tests. #39 and #52 are closed. |
 | JN13_02, JN06_07, JN01_02 control | [#13][13] | Closed: failure locations, selected updates and cause are merged; retain paired mapper and Json.NET cases. #37 is closed. |
 
 No new duplicate issue is needed. #38 and #39 are closed; #48–#51 are
-closed and no longer represent missing functionality. #40–#42 concern the
+closed and no longer represent missing functionality; #52 and #53 are also closed. #40–#42 concern the
 public API and migration, not the outstanding behavior gaps.
 
 ### Approved design outcomes
