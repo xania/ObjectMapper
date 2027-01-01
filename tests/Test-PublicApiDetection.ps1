@@ -4,12 +4,17 @@ $ErrorActionPreference = 'Stop'
 $assembly = Join-Path $OutputDirectory 'PublicApiFixture.dll'
 $baseline = Join-Path $OutputDirectory 'PublicApiFixture.txt'
 Add-Type -OutputAssembly $assembly -TypeDefinition @'
+#nullable enable
 namespace ApiFixture
 {
     public class Contract
     {
         public void Added() { }
         public void Changed(long value) { }
+        public string get_Source() => "";
+        public string Name => "";
+        public T Get<T>(System.Func<int, T> factory) => factory(0);
+        public T? GetOptional<T>(System.Func<T, T?> factory, T value) => factory(value);
 
         protected class Nested
         {
@@ -31,6 +36,10 @@ $reviewed = @(
     'ApiFixture.Contract | public .ctor()'
     'ApiFixture.Contract | public Added() -> System.Void'
     'ApiFixture.Contract | public Changed(System.Int64 value) -> System.Void'
+    'ApiFixture.Contract | public get_Source() -> System.String'
+    'ApiFixture.Contract | public property Name get_Name() -> System.String'
+    'ApiFixture.Contract | public Get<T>(System.Func<System.Int32, T> factory) -> T'
+    'ApiFixture.Contract | public GetOptional<T>(System.Func<T, T?> factory, T value) -> T?'
     'protected class ApiFixture.Contract+Nested'
     'sealed class ApiFixture.Contract+Nested+Visible'
 )
@@ -54,6 +63,30 @@ $cases = @(
         Diagnostics = @(
             'Added ApiFixture.Contract | public Changed(System.Int64 value) -> System.Void'
             'Removed ApiFixture.Contract | public Changed(System.Int32 value) -> System.Void'
+        )
+    }
+    @{
+        Name = 'replacing a property with an accessor-named method'
+        Baseline = $reviewed -creplace 'public get_Source', 'public property Source get_Source'
+        Diagnostics = @(
+            'Added ApiFixture.Contract | public get_Source() -> System.String'
+            'Removed ApiFixture.Contract | public property Source get_Source() -> System.String'
+        )
+    }
+    @{
+        Name = 'generic return nullability change'
+        Baseline = $reviewed -creplace '(Get<T>.* -> T)$', '$1?'
+        Diagnostics = @(
+            'Added ApiFixture.Contract | public Get<T>(System.Func<System.Int32, T> factory) -> T'
+            'Removed ApiFixture.Contract | public Get<T>(System.Func<System.Int32, T> factory) -> T?'
+        )
+    }
+    @{
+        Name = 'nested generic argument nullability change'
+        Baseline = $reviewed -creplace '(Get<T>.*System.Int32, T)>', '$1?>'
+        Diagnostics = @(
+            'Added ApiFixture.Contract | public Get<T>(System.Func<System.Int32, T> factory) -> T'
+            'Removed ApiFixture.Contract | public Get<T>(System.Func<System.Int32, T?> factory) -> T'
         )
     }
     @{
