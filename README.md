@@ -92,8 +92,16 @@ The script runs `dotnet pack` in Release and writes
 [package readme](src/Xania.ObjectMapper/README.md), then restores each
 [consumer](tests/PackageConsumer/Program.cs) from that feed alone into an
 empty package folder. It compares the package and DLL hashes and runs the
-example on each runtime listed above for your platform. Each successful run
-prints `Mapped Ada, age 36.`
+consumer on each runtime listed above for your platform. The consumer checks
+mapping results, convenience methods, resolver registration, dependency
+declarations and mapping factories.
+
+The package check also compares the packed assembly against the
+[public API baseline](tests/PublicApi.txt), derived from the approved #40 audit.
+CI fails on added or removed signatures. A signature change reports both the
+old and new signatures. For an approved API change, generate the candidate
+baseline from the packed DLL with `tests/Get-PublicApi.ps1 -AssemblyPath <path>`
+and review its diff before updating the checked-in file.
 
 CI retains the verified packages as workflow artifacts. Neither the script
 nor CI publishes to NuGet.org.
