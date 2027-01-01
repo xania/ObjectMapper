@@ -28,6 +28,7 @@ if ($metadata.dependencies.group.targetFramework -ne '.NETStandard2.0' -or
 }
 $assembly = "$contents/lib/netstandard2.0/$id.dll"
 & "$PSScriptRoot/Test-PublicApi.ps1" -AssemblyPath $assembly
+& "$PSScriptRoot/Test-PublicApiDetection.ps1" -OutputDirectory $run
 $dllHash = (Get-FileHash $assembly).Hash
 
 $targets = @('net10.0')

@@ -14,7 +14,8 @@ function Format-ApiType($type, $nullability) {
             $argumentNullability = if ($nullability) { $nullability.GenericTypeArguments[$index] }
             Format-ApiType $arguments[$index] $argumentNullability
         }
-        return "$($type.GetGenericTypeDefinition().FullName.Split('`')[0])<$($names -join ', ')>$suffix"
+        $definition = $type.GetGenericTypeDefinition().FullName -creplace '`[0-9]+', ''
+        return "$definition<$($names -join ', ')>$suffix"
     }
     if ($type.IsGenericParameter) { return "$($type.Name)$suffix" }
     return "$($type.FullName)$suffix"
@@ -41,7 +42,17 @@ function Format-Parameter($parameter, $context) {
 $assembly = [Reflection.Assembly]::LoadFile((Resolve-Path -LiteralPath $AssemblyPath).Path)
 $context = [Reflection.NullabilityInfoContext]::new()
 $flags = [Reflection.BindingFlags]'Public, NonPublic, Instance, Static, DeclaredOnly'
-$signatures = foreach ($type in $assembly.GetExportedTypes()) {
+function Get-ApiType($type) {
+    $type
+    foreach ($nested in $type.GetNestedTypes([Reflection.BindingFlags]'Public, NonPublic')) {
+        if ($nested.IsNestedPublic -or
+            (!$type.IsSealed -and ($nested.IsNestedFamily -or $nested.IsNestedFamORAssem))) {
+            Get-ApiType $nested
+        }
+    }
+}
+
+$signatures = foreach ($type in $assembly.GetExportedTypes() | Where-Object { !$_.IsNested } | ForEach-Object { Get-ApiType $_ }) {
     $name = Format-ApiType $type
     $kind = if ($type.IsInterface) { 'interface' }
         elseif ($type.IsEnum) { 'enum' }
@@ -61,7 +72,9 @@ $signatures = foreach ($type in $assembly.GetExportedTypes()) {
             " [$($descriptions -join ', ')]"
         }
     }
-    "$kind $name$parameters$parents"
+    $visibility = if ($type.IsNestedFamily) { 'protected ' }
+        elseif ($type.IsNestedFamORAssem) { 'protected internal ' }
+    "$visibility$kind $name$parameters$parents"
 
     foreach ($method in @($type.GetConstructors($flags); $type.GetMethods($flags))) {
         if (!$method.IsPublic -and ($type.IsSealed -or (!$method.IsFamily -and !$method.IsFamilyOrAssembly))) {

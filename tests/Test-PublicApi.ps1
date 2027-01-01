@@ -1,7 +1,10 @@
-param([Parameter(Mandatory)][string] $AssemblyPath)
+param(
+    [Parameter(Mandatory)][string] $AssemblyPath,
+    [string] $BaselinePath = "$PSScriptRoot/PublicApi.txt"
+)
 
 $ErrorActionPreference = 'Stop'
-$expected = @(Get-Content -LiteralPath "$PSScriptRoot/PublicApi.txt")
+$expected = @(Get-Content -LiteralPath $BaselinePath)
 $actual = @(& "$PSScriptRoot/Get-PublicApi.ps1" -AssemblyPath $AssemblyPath)
 $differences = Compare-Object -ReferenceObject $expected -DifferenceObject $actual -CaseSensitive
 if ($differences) {
