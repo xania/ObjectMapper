@@ -21,17 +21,23 @@ namespace Xania.ObjectMapper
         private readonly IReadOnlyList<Func<object, Type, MappingResult<IMapping>>> _customResolvers;
 
         public Mapper(params IMappingResolver[] resolvers)
-            : this(resolvers.Select<IMappingResolver, Func<object, Type, MappingResult<IMapping>>>(resolver => resolver.Resolve))
+            : this(AsDelegates(resolvers))
         {
         }
 
-        private Mapper(IEnumerable<Func<object, Type, MappingResult<IMapping>>> resolvers)
+        private Mapper(IEnumerable<Func<object, Type, MappingResult<IMapping>>> resolvers, Mapper? parent = null)
         {
-            _customResolvers = Array.AsReadOnly(resolvers.ToArray());
+            _customResolvers = Array.AsReadOnly(resolvers.Concat(parent?._customResolvers ?? Array.Empty<Func<object, Type, MappingResult<IMapping>>>()).ToArray());
         }
+
+        private static IEnumerable<Func<object, Type, MappingResult<IMapping>>> AsDelegates(IMappingResolver[] resolvers)
+            => resolvers.Select<IMappingResolver, Func<object, Type, MappingResult<IMapping>>>(resolver => resolver.Resolve);
 
         public static Mapper FromResolvers(params Func<object, Type, MappingResult<IMapping>>[] resolvers)
             => new Mapper(resolvers);
+
+        public Mapper CreateScope(params IMappingResolver[] resolvers)
+            => new Mapper(AsDelegates(resolvers), this);
 
         public static Mapper Default { get; } = new Mapper();
 
