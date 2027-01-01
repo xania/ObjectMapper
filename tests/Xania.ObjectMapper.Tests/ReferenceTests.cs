@@ -88,10 +88,10 @@ namespace Xania.ObjectMapper.Tests
         protected override Node? Map(object source) => source.MapTo<Node>();
 
         [Test]
-        public void JN11_04_CurrentlyMergesEqualChildren()
+        public void JN11_04_EqualChildrenRemainDistinct()
         {
             var result = MapEqualChildren();
-            Assert.That(result?.Right, Is.SameAs(result?.Left));
+            Assert.That(result?.Right, Is.Not.SameAs(result?.Left));
         }
     }
 }
