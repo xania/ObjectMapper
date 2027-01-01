@@ -113,7 +113,7 @@ $cases = @(
     }
     @{
         Name = 'unconstrained parameter changed to notnull'
-        Baseline = $reviewed -creplace 'Unconstrained<T>', 'Unconstrained<T [notnull]>'
+        Baseline = $reviewed -creplace 'public Unconstrained<T>', 'public Unconstrained<T [notnull]>'
         Diagnostics = @(
             'Added ApiFixture.Contract | public Unconstrained<T>() -> System.Void'
             'Removed ApiFixture.Contract | public Unconstrained<T [notnull]>() -> System.Void'
