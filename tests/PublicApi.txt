@@ -10,6 +10,7 @@ Xania.ObjectMapper.IMapping | public abstract Create(Xania.ObjectMapper.Resolved
 Xania.ObjectMapper.IMapping | public abstract property Dependencies get_Dependencies() -> System.Collections.Generic.IEnumerable<Xania.ObjectMapper.IDependency>
 Xania.ObjectMapper.IMappingResolver | public abstract Resolve(System.Object obj, System.Type targetType) -> Xania.ObjectMapper.MappingResult<Xania.ObjectMapper.IMapping>
 Xania.ObjectMapper.Mapper | public .ctor(params Xania.ObjectMapper.IMappingResolver[] resolvers)
+Xania.ObjectMapper.Mapper | public CreateScope(params Xania.ObjectMapper.IMappingResolver[] resolvers) -> Xania.ObjectMapper.Mapper
 Xania.ObjectMapper.Mapper | public Map(System.Object? obj, System.Type targetType) -> Xania.ObjectMapper.MappingResult<System.Object?>
 Xania.ObjectMapper.Mapper | public Map<T>(System.Object? obj) -> Xania.ObjectMapper.MappingResult<T?>
 Xania.ObjectMapper.Mapper | public static FromResolvers(params System.Func<System.Object, System.Type, Xania.ObjectMapper.MappingResult<Xania.ObjectMapper.IMapping>>[] resolvers) -> Xania.ObjectMapper.Mapper
