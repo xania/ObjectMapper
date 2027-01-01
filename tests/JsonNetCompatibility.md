@@ -106,7 +106,7 @@ without implying incremental construction by the buffered adapter.
 | JN13_01 | Populate an existing Person named Old Lovelace with only FirstName Ada. The supplied instance must become Ada Lovelace. | Supported | Checks in-place update and retention of omitted members. | [Json.NET PopulateObject][populate] and [mapper Populate tests][selectedUpdates]. The mapper also checks that a failed conversion leaves selected values unchanged. | [#13 Release results](#issue-13-release-results) |
 | JN13_02 | Reject invalid integer text in child.age and identify the failing member in the diagnostic. | Supported | Makes nested validation failures actionable. | [Mapper result and MapTo][selectedUpdates] report `child.age` and retain `FormatException`. JN01_02 is the root control with an empty path. | [#13 Release results](#issue-13-release-results) |
 | JN13_03 | Set only Child.FirstName to Ada on an initialized writable child named Old Lovelace. Keep the child and its last name. | Partially supported | Distinguishes nested reuse from creating a new child. | [Json.NET][populate] reuses the child. [Mapper][mapperCollections] creates Ada with a null last name and leaves Old Lovelace unchanged. | [#23][23] |
-| JN13_04 | For a new product with no public constructor, invoke a configured factory once and set Id to int 7 from text. | Supported | Counts calls separately from checking the typed result. | [DefaultCreator and GenericMapping][construction] each call the factory once. Existing instances are tracked in JN13_01 and JN13_03. | [API review][12] |
+| JN13_04 | For a new product with no public constructor, invoke a configured factory once and set Id to int 7 from text. | Supported | Counts calls separately from checking the typed result. | [DefaultCreator and Mapping.Custom][construction] each call the factory once. Existing instances are tracked in JN13_01 and JN13_03. | [API review][12] |
 | JN14_01 | Stream a"b followed by end in an array. Escape the quote and recover both strings in order. | Adapter-specific | Token boundaries, escaping and stream reads and writes belong to transport. | [JsonTextWriter and JsonTextReader test][round] checks encoded text through end of input. | [#22][22] |
 
 ## Population and collection audit
@@ -129,11 +129,11 @@ Release build, format verification and both local package consumers passed.
 
 | Framework | Focused passed | Full suite passed | Failed | Skipped |
 | --- | ---: | ---: | ---: | ---: |
-| `net472` | 42 | 147 | 0 | 0 |
-| `net10.0` | 42 | 147 | 0 | 0 |
+| `net472` | 43 | 151 | 0 | 0 |
+| `net10.0` | 43 | 151 | 0 | 0 |
 
 ```powershell
-dotnet test tests/Xania.ObjectMapper.Tests/Xania.ObjectMapper.Tests.csproj -c Release --no-build --filter 'FullyQualifiedName~SelectedUpdateTests|FullyQualifiedName~MappingCharacterizationTests|FullyQualifiedName~JN01_02|FullyQualifiedName~JN02_|FullyQualifiedName~JN04_01|FullyQualifiedName~ReferenceTests|FullyQualifiedName~CircularTest'
+dotnet test tests/Xania.ObjectMapper.Tests/Xania.ObjectMapper.Tests.csproj -c Release --no-build --filter 'FullyQualifiedName~SelectedUpdateTests|FullyQualifiedName~MappingCharacterizationTests|FullyQualifiedName~JN01_02|FullyQualifiedName~JN02_|FullyQualifiedName~JN04_01|FullyQualifiedName~ReferenceTests|FullyQualifiedName~CircularTest|FullyQualifiedName~InferredConstructorDistinguishesOmittedOptionalArgumentFromExplicitNull'
 dotnet test tests/Xania.ObjectMapper.Tests/Xania.ObjectMapper.Tests.csproj -c Release --no-build
 ```
 

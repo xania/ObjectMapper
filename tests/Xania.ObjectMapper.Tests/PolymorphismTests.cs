@@ -83,14 +83,18 @@ namespace Xania.ObjectMapper.Tests
 
         private sealed class AnimalResolver : IMappingResolver
         {
-            public IOption<IMapping> Resolve(object obj, Type targetType)
+            public MappingResult<IMapping> Resolve(object obj, Type targetType)
             {
                 if (obj is not Input input || (targetType != typeof(IAnimal) && targetType != typeof(Animal)))
-                    return Option<IMapping>.None();
+                    return MappingResult<IMapping>.NoMatch();
                 if (input.Kind != "dog")
                     throw new InvalidOperationException("Unapproved animal");
 
-                return new ObjectMappingResolver().Resolve(input, typeof(Dog));
+                return MappingResult<IMapping>.Success(Mapping.Object<Dog>(
+                [
+                    new(nameof(input.Kind), input.Kind),
+                    new(nameof(input.Name), input.Name)
+                ]));
             }
         }
     }

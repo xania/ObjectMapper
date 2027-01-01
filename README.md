@@ -128,10 +128,5 @@ from property setters can still occur after earlier assignments.
 `MappingException.Path` identifies the failing input member or collection
 element. It is empty for a failure at the root.
 
-The following cases use the null-forgiving operator.
 
-- Object initializers supply `PropertyDependency.Property` and
-  `GenericDependency.Name` and `TargetType` before the mapper uses them.
-- After an `IsSome` check, the payload has the declared generic type, which
-  can itself allow null. The option array helper always supplies an array
-  on success.
+See the [public API audit and migration notes](tests/MappingBaseline.md#public-api-audit-in-40).

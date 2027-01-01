@@ -88,14 +88,14 @@ namespace Xania.ObjectMapper.Tests
         [Test]
         public void CustomMapToObject()
         {
-            // arrange 
+            // arrange
             var mapper = new Mapper(new GraphSONMappingResolver());
             var g = new GraphSON();
             g.Properties.Add("firstName", "Ibrahim");
             g.Properties.Add("lastName", "ben Salah");
             g.Edges.Add("parent", new { firstName = "MFadel" });
 
-            // act 
+            // act
             var person = mapper.MapTo<Person>(g);
 
             // assert
@@ -256,23 +256,23 @@ namespace Xania.ObjectMapper.Tests
 
     class GraphSONMappingResolver : IMappingResolver
     {
-        IOption<IMapping> IMappingResolver.Resolve(object obj, Type targetType)
+        MappingResult<IMapping> IMappingResolver.Resolve(object obj, Type targetType)
         {
             if (obj is GraphSON g)
-                return Mapping.Object(g.Properties.Concat(g.Edges), targetType).Some();
+                return MappingResult<IMapping>.Success(Mapping.Object(g.Properties.Concat(g.Edges), targetType));
 
-            return Option<IMapping>.None();
+            return MappingResult<IMapping>.NoMatch();
         }
     }
 
     class PersonConstract : IMappingResolver
     {
-        public IOption<IMapping> Resolve(object obj, Type targetType)
+        public MappingResult<IMapping> Resolve(object obj, Type targetType)
         {
-            if (obj is int i)
-                return new PrimitiveMappingResolver().Resolve($"Ibrahim {i}", targetType);
+            if (obj is int i && targetType == typeof(string))
+                return MappingResult<IMapping>.Success(Mapping.Constant($"Ibrahim {i}"));
 
-            return Option<IMapping>.None();
+            return MappingResult<IMapping>.NoMatch();
         }
     }
 }

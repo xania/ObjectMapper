@@ -18,19 +18,18 @@ namespace Xania.ObjectMapper.Tests
 
         private sealed class Selection(object source, Dictionary<string, object?> values) : IMappingResolver
         {
-            public IOption<IMapping> Resolve(object value, Type targetType) =>
+            public MappingResult<IMapping> Resolve(object value, Type targetType) =>
                 ReferenceEquals(value, source) && targetType == typeof(Target)
-                    ? new ObjectMapping(values, targetType).Some()
-                    : Option<IMapping>.None();
+                    ? MappingResult<IMapping>.Success(Mapping.Object(values, targetType))
+                    : MappingResult<IMapping>.NoMatch();
         }
         [Test]
-        public void OptionProjectionPreservesPresentNullAndAbsence()
+        public void ResultPreservesPresentNullAndAbsence()
         {
-            var present = ((string?)null).Some();
-            Assert.That(present.IsSome, Is.True);
-            Assert.That("value".Some().Select(_ => (string?)null).IsSome, Is.True);
-            Assert.That(Option<string>.None().Select(_ => (string?)null).IsSome, Is.False);
+            var present = MappingResult<string?>.Success(null);
+            Assert.That(present.Status, Is.EqualTo(MappingResultStatus.Success));
             Assert.That(present.Value, Is.Null);
+            Assert.That(MappingResult<string?>.NoMatch().Status, Is.EqualTo(MappingResultStatus.NoMatch));
         }
 
         [Test]
