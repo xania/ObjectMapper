@@ -89,7 +89,7 @@ without implying incremental construction by the buffered adapter.
 | JN03_02 | Read and write Ada and the ordered pair Ada, Grace. Reverse the pair and round-trip again. | Supported | Detects lost names, elements and reordering in either direction. | [Paired object and array tests][round] | [#22][22] |
 | JN04_01 | Bind text `"7"` to an immutable record's int constructor argument. Prefer the explicit constructor and retain the optional label `standard` when omitted. | Partially supported | Separates constructor selection from missing argument handling. | [Ticket cases][construction] agree on 7 and `priority` when supplied. With the configured constructor the mapper uses `standard` for omission and null for explicit null. | [#13][13], [#23][23] |
 | JN04_02 | Infer the sole public constructor of a getter-only class from object and dictionary inputs. Bind label `seven` and text id `"7"` to (int 7, string seven). | Supported | Reversed input order checks binding by name and typed conversion. | [Paired immutable class](Xania.ObjectMapper.Tests/ConversionTests.cs#L81) | — |
-| JN04_03 | With empty and int constructors available, select the empty one and set Id to 7. | Supported | The constructor marker distinguishes two paths yielding the same Id. | [Paired overloads](Xania.ObjectMapper.Tests/ConversionTests.cs#L99) | ΓÇö |
+| JN04_03 | With empty and int constructors available, select the empty one and set Id to 7. | Supported | The constructor marker distinguishes two paths yielding the same Id. | [Paired overloads](Xania.ObjectMapper.Tests/ConversionTests.cs#L99) | — |
 | JN05_01 | Under camel case, set FirstName, a public field, a renamed public property and an explicitly named private property. Preserve ignored and unmarked private values. Read the private values through Summary. | Partially supported | Distinguishes case matching, visibility, aliases and exclusions. | [Profile comparison][construction] agrees on FirstName and the hidden value. See audit notes below. | [#23][23] |
 | JN05_02 | With a snake-case policy, bind dictionary key `first_name` to FirstName and obtain `Ada`. | Missing | The underscore distinguishes a naming policy from case-insensitive matching. | [Profile comparison][construction] gives `Ada` with Json.NET's SnakeCaseNamingStrategy. Default Json.NET and ObjectMapper both retain `initial`. | [#23][23] |
 | JN06_01 | Convert dictionary entry `scores: ["2","1"]` to the sole entry `scores: [2,1]` in a Dictionary of string to IList of int. | Supported | Checks key preservation and nested conversion. | [Json.NET][jsonCollections] and [mapper][mapperCollections] pass on net472 and net10.0. Each full suite passes 135 tests with zero skips. | [#48][48] (closed) |
@@ -203,14 +203,14 @@ The full Release suite passed 140 tests with zero skips on each of
 
 [Assessment #18][18] found the following gaps for [final triage][23].
 
-- **JN04_01** ΓÇö With the default mapper, the empty constructor wins and
+- **JN04_01** — With the default mapper, the empty constructor wins and
   assigning the getter-only Id throws `MappingException` wrapping `InvalidOperationException` ("read only").
   Registering an explicit `ObjectMapping` with the typed constructor matches
   `JsonConstructor` when both arguments are supplied. Without label, Json.NET
   defaults to null. The test uses `DefaultValue("standard")` with
   `DefaultValueHandling.Populate` to obtain the declared default.
   The configured mapper now uses the declared default for an omitted label and preserves explicit null; the inferred sole public constructor does likewise. The default multi-constructor selection remains different. See [#13][13] (closed) and [#12][12] for the extension points.
-- **JN05_01** ΓÇö The [camel-case strategy][resolver] preserves explicit names.
+- **JN05_01** — The [camel-case strategy][resolver] preserves explicit names.
   Json.NET sets PublicField to `field`, maps `display_name` to `Ada L.`,
   and maps `Alias_ID` to the private Code, producing `custom/secret`.
   ObjectMapper matches firstName case-insensitively but leaves the field
