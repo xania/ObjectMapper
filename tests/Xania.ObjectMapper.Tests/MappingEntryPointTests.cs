@@ -9,11 +9,11 @@ namespace Xania.ObjectMapper.Tests
 
         private sealed class Resolver(IMapping? nullableMapping = null) : IMappingResolver
         {
-            public IOption<IMapping> Resolve(object obj, Type targetType) => targetType == typeof(string)
-                ? new TerminalMapping("configured").Some()
+            public MappingResult<IMapping> Resolve(object obj, Type targetType) => targetType == typeof(string)
+                ? MappingResult<IMapping>.Success(Mapping.Constant("configured"))
                 : targetType == typeof(int?)
-                    ? (nullableMapping ?? new TerminalMapping(null)).Some()
-                    : Option<IMapping>.None();
+                    ? MappingResult<IMapping>.Success(nullableMapping ?? Mapping.Constant(null))
+                    : MappingResult<IMapping>.NoMatch();
         }
 
         [Test]
@@ -74,7 +74,7 @@ namespace Xania.ObjectMapper.Tests
         public void ConfiguredMappingFailureStopsFallback()
         {
             var cause = new InvalidOperationException("Configured mapping failed.");
-            var failing = new GenericMapping(_ => throw cause, []);
+            var failing = Mapping.Custom<object?>([], _ => throw cause);
             var mapper = new Mapper(new Resolver(failing));
             var result = mapper.Map<int?>("42");
             Assert.That(result.Status, Is.EqualTo(MappingResultStatus.Failure));

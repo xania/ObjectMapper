@@ -35,6 +35,50 @@ Issue #13 tracks the circular-reference defect. Only this baseline accepts the f
   `Failure`. `MapTo` throws the mapping error with the original exception
   available as `InnerException` when wrapped.
 
+## Public API audit in #40
+
+| Supported contract | Exported members and purpose |
+| --- | --- |
+| `Mapper` | Constructor and `FromResolvers` register ordered interface and delegate resolvers. `Default`, generic `Map` and runtime `Map` expose the immutable mapper and result-based entry points. |
+| `ObjectMapperExtensions` | Generic and runtime `Map` use the default mapper. Generic and runtime `MapTo` accept either the default or a configured mapper and throw on non-success. |
+| `IMappingResolver`, `IMapping` | `Resolve` chooses a plan for a source and target. `Dependencies` declares inputs, and `Create` builds the output from resolved inputs. |
+| `Mapping` | Static factories `Constant`, `Object`, `Collection` and `Custom`, including the typed object and collection overloads. |
+| `IDependency`, `Dependency`, `Dependency<T>` | Named declarations with target types and source values (`Value` on the interface, `Source` on the concrete declaration). Constructors support runtime and typed targets. |
+| `ResolvedValues` | Case-insensitive indexer and `TryGetValue` for runtime names, and `Get<T>` for typed declarations. |
+| `MappingResult<T>`, `MappingResultStatus`, `MappingException` | `Success`, `NoMatch` and `Failure` factories and statuses. `Status`, `Value` and `Error` expose the outcome. The exception constructor, `SourceType`, `TargetType` and inherited `InnerException` carry diagnostics. |
+
+- Replace `Option<T>`, `IOption<T>` and option helpers in resolvers and
+  construction with `MappingResult<T>`. Return `NoMatch()` to decline,
+  `Success(mapping)` to accept, and `Failure(error)` to stop resolution.
+  In `IMapping.Create`, `Success(null)` remains distinct from `NoMatch()`.
+- Replace `Pair<T1,T2>` and `IPair<T1,T2>` dependencies with named
+  `Dependency` or `Dependency<T>` declarations. Replace `IMap`, both `Map`
+  collections, `ToMap`, and `Values` with construction through `ResolvedValues`.
+- Use `Mapping.Object` for named member binding, `Mapping.Collection`
+  for enumerable and array construction, `Mapping.Constant` for terminal
+  values, and `Mapping.Custom` for explicit constructors and custom factories.
+  Use `IMapping` directly when construction needs to handle missing values
+  itself. Concrete mappings, built-in resolvers, and mutable dependency
+  implementations are internal or removed.
+- Replace `IMappable` with a resolver that selects a factory for the source
+  and target together. The GraphSON resolver combines properties and edges
+  for `Mapping.Object`. The polymorphic resolver supplies the approved
+  concrete type to that factory. The custom string resolver returns the
+  formatted value through `Mapping.Constant`.
+- Replace `MapStringTo<T>` with `MapTo<T>` for the standard conversion
+  pipeline and `MappingException` diagnostics, or `Map<T>` for result-based
+  handling. `Mapping` is a static factory class and its former instance
+  `Source` and `Target` properties have been removed.
+- `Mapper` is sealed. Register replacements at construction time.
+  Registration arrays are snapshotted, and the cache and traversal state are
+  confined to each mapping operation. The old `Cache`, mutable resolver
+  configuration, and `DepMapResult` have no public replacements.
+
+The migrated scenarios retain resolver precedence, null and missing-value
+behavior, collection ordering, and reference handling. Explicit constructor
+selection is now expressed by a typed construction callback. The omitted
+constructor argument still produces no match in the compatibility scenario.
+
 ## Reproduction
 
 Run from the repository root in Windows PowerShell. The baseline used Windows NT 10.0.26300,

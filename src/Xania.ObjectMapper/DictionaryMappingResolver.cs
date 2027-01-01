@@ -8,18 +8,18 @@ namespace Xania.ObjectMapper
 {
     internal sealed class DictionaryMappingResolver : IMappingResolver
     {
-        public IOption<IMapping> Resolve(object source, Type targetType)
+        public MappingResult<IMapping> Resolve(object source, Type targetType)
         {
             if (!(source is IDictionary dictionary) || !targetType.IsGenericType
                 || targetType.GetGenericTypeDefinition() != typeof(Dictionary<,>))
-                return Option<IMapping>.None();
+                return MappingResult<IMapping>.NoMatch();
 
             var types = targetType.GetGenericArguments();
             var entries = GetEntryDependencies(dictionary, types[0], types[1]).ToList().AsReadOnly();
             var dependencies = entries.Select(entry => entry.Key)
                 .Concat(entries.Select(entry => entry.Value).OfType<Dependency>());
 
-            return Mapping.Custom(dependencies, values => CreateDictionary(targetType, entries, values)).Some();
+            return MappingResult<IMapping>.Success(Mapping.Custom(dependencies, values => CreateDictionary(targetType, entries, values)));
         }
 
         private static IEnumerable<(Dependency Key, Dependency? Value)> GetEntryDependencies(

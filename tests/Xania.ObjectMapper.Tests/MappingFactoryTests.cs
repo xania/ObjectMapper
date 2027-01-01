@@ -9,27 +9,27 @@ namespace Xania.ObjectMapper.Tests
     {
         private sealed class Resolver : IMappingResolver
         {
-            public IOption<IMapping> Resolve(object obj, Type targetType)
+            public MappingResult<IMapping> Resolve(object obj, Type targetType)
             {
                 if (obj is Candidate candidate && targetType == candidate.Target)
-                    return candidate.Mapping.Some();
+                    return MappingResult<IMapping>.Success(candidate.Mapping);
 
                 if (obj is Relation relation)
                     return ResolveRelation(relation, targetType);
 
-                return Option<IMapping>.None();
+                return MappingResult<IMapping>.NoMatch();
             }
 
-            private static IOption<IMapping> ResolveRelation(Relation relation, Type targetType)
+            private static MappingResult<IMapping> ResolveRelation(Relation relation, Type targetType)
             {
                 var references = relation.Ids.Select(id => new Dictionary<string, object?> { ["Id"] = id });
                 if (targetType == typeof(IEnumerable<Node>))
-                    return Mapping.Collection(references, targetType.GenericTypeArguments[0]).Some();
+                    return MappingResult<IMapping>.Success(Mapping.Collection(references, targetType.GenericTypeArguments[0]));
 
                 if (targetType == typeof(Node) && relation.Ids.Count == 1)
-                    return Mapping.Object(references.Single(), targetType).Some();
+                    return MappingResult<IMapping>.Success(Mapping.Object(references.Single(), targetType));
 
-                return Option<IMapping>.None();
+                return MappingResult<IMapping>.NoMatch();
             }
         }
 
@@ -82,12 +82,19 @@ namespace Xania.ObjectMapper.Tests
             Assert.That(node?.Id, Is.EqualTo(42));
         }
 
+        private sealed class DeferredNodeMapping(IEnumerable<IDependency> dependencies) : IMapping
+        {
+            public IEnumerable<IDependency> Dependencies { get; } = dependencies;
+
+            public MappingResult<object?> Create(ResolvedValues values) =>
+                MappingResult<object?>.Success(new Node((int)values["id"]!));
+        }
+
         [Test]
         public void DeferredDependenciesProvideResolvedValues()
         {
             var dependencies = new[] { 42 }.Select(id => new Dependency<int>("id", id));
-            var mapping = new GenericMapping(values =>
-                values["id"].Select(id => (object?)new Node((int)id!)), dependencies);
+            var mapping = new DeferredNodeMapping(dependencies);
 
             var node = new Mapper(new Resolver()).MapTo<Node>(new Candidate(typeof(Node), mapping));
 

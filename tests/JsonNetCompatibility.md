@@ -92,6 +92,7 @@ without implying incremental construction by the buffered adapter.
 | JN06_06 | Map `["2","1","2"]` to a concrete List of int containing `[2,1,2]`. | Supported | Checks assignability to `List<int>` separately from contents. JN06_04 remains the interface-target control. | [Json.NET][jsonCollections] and [Mapper][mapperCollections] pass. The full Release suite passes 135 tests each on `net472` and `net10.0`, with zero skips. | [#23][23] · [#49](https://github.com/xania/ObjectMapper/issues/49) |
 | JN07_01 | For IAnimal and abstract Animal, map `dog` to Dog named Rex. Reject `unknown`, `cat` and Cat’s assembly-qualified name. | Supported | An assignable subtype still needs explicit approval. | [Paired tests][animals] use a Json.NET converter and a mapper resolver. Both allow only the literal `dog` and never resolve input as a type name. | [#21][21] |
 | JN08_01 | Expect type:x on Plain, member:x on Member and item:y, item:z on Items. | Partially supported | A type rule works across sites. Only Json.NET selects the site overrides. | [Paired markers][composition], [attributes][attrs] | [Site selection](#site-selection) · [#23][23] |
+| JN08_02 | With only the type resolver, map overlapping items `["x", "y"]` to `["type:x", "type:y"]`. | Supported | Preserves item order and multiplicity when an input also appears in a sibling member. | [Type resolver tests][typeResolverTests] pass on net472 and net10.0. Each full suite passes 138 tests with zero skips. | [#23][23] · [#50](https://github.com/xania/ObjectMapper/issues/50) |
 | JN09_01 | A decline yields base:x. A wrapper requests the next mapping once for its own pair and retains local overrides for nested arguments. | Partially supported | Decline and typed dependencies work. An ordinary same-pair dependency yields no value. | [Paired decline and mapper probes][composition], [rules][3] | [Explicit fallback](#explicit-fallback) · [#23][23] |
 | JN10_01 | Choose the first local match before either parent match. Keep the first parent match in the parent and sibling. | Partially supported | Flat order and independent lists work. The engine has no scope hierarchy. | [Paired order and isolation probe][composition], [rules][3] | [Scope lookup](#scope-lookup) · [#23][23] |
 | JN11_01 | Map two links to one child in a single operation. Both must reference the same new child and its parent must be the new root. | Supported | Checks shared references and writable back-references by identity. | [Paired tests][refs] use default MapTo and Json.NET PreserveReferencesHandling.Objects. Extends the [cycle test][cycle] from [#15][15]. | [#21][21] |
@@ -104,7 +105,7 @@ without implying incremental construction by the buffered adapter.
 | JN13_01 | Populate an existing Person named Old Lovelace with only FirstName Ada. The supplied instance must become Ada Lovelace. | Missing | Checks in-place update and retention of omitted members. | [Json.NET PopulateObject][populate] changes the supplied person. [MapTo][mapTo] accepts a source and target type only. There is no destination argument for this operation. | [#23][23] |
 | JN13_02 | Reject invalid integer text in child.age and identify the failing member in the diagnostic. | — | Makes nested validation failures actionable. | [Settings][settings], [mapper failures][errors] | [#23][23] |
 | JN13_03 | Set only Child.FirstName to Ada on an initialized writable child named Old Lovelace. Keep the child and its last name. | Partially supported | Distinguishes nested reuse from creating a new child. | [Json.NET][populate] reuses the child. [Mapper][mapperCollections] creates Ada with a null last name and leaves Old Lovelace unchanged. | [#23][23] |
-| JN13_04 | For a new product with no public constructor, invoke a configured factory once and set Id to int 7 from text. | Supported | Counts calls separately from checking the typed result. | [DefaultCreator and GenericMapping][construction] each call the factory once. Existing instances are tracked in JN13_01 and JN13_03. | [API review][12] |
+| JN13_04 | For a new product with no public constructor, invoke a configured factory once and set Id to int 7 from text. | Supported | Counts calls separately from checking the typed result. | [DefaultCreator and Mapping.Custom][construction] each call the factory once. Existing instances are tracked in JN13_01 and JN13_03. | [API review][12] |
 | JN14_01 | Stream a"b followed by end in an array. Escape the quote and recover both strings in order. | Adapter-specific | Token boundaries, escaping and stream reads and writes belong to transport. | [JsonTextWriter and JsonTextReader test][round] checks encoded text through end of input. | [#22][22] |
 
 ## Population and collection audit
@@ -133,10 +134,10 @@ receives the source and its candidate receives the target type. Neither
 receives the member or item site. The type rule produces type:x twice
 and type:y, type:z. Recheck the expected row after site selection exists.
 
-For a separate [identity check][21], change Items in JN08_01 to
-`["x", "y"]` with the other properties unchanged. On both targets the
-mapped array was empty even with only the type rule, where type:x and
-type:y were expected. Review with [#13][13] and [#15][15].
+The [type resolver tests][typeResolverTests] use a target without converter
+attributes. JN08_01 maps non-overlapping items to `type:y`, `type:z`.
+JN08_02 keeps the same member inputs and maps overlapping items to `type:x`,
+`type:y`. A repeated item case yields `type:x` twice.
 
 ### Explicit fallback
 
@@ -196,7 +197,7 @@ For the [final audit][23], selectable loop handling (JN11_02–03) remains
 separate engine work. The JN11_04 regression verifies reference identity
 in the operation cache. The full Release suites, including JN11_01, JN11_04,
 the original cycle regression from [#15][15], and deferred dependency
-resolution, each passed 136 tests with zero skips on `net472` and `net10.0`.
+resolution, each passed 139 tests with zero skips on `net472` and `net10.0`.
 
 [pair]: Xania.ObjectMapper.Tests/ConversionTests.cs#L9
 [collections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L129-L154
@@ -228,6 +229,7 @@ resolution, each passed 136 tests with zero skips on `net472` and `net10.0`.
 [22]: https://github.com/xania/ObjectMapper/issues/22
 [23]: https://github.com/xania/ObjectMapper/issues/23
 [composition]: Xania.ObjectMapper.Tests/CompositionTests.cs
+[typeResolverTests]: Xania.ObjectMapper.Tests/CompositionTests.cs#L68
 [engine]: ../src/Xania.ObjectMapper/Mapper.cs
 [12]: https://github.com/xania/ObjectMapper/issues/12
 [15]: https://github.com/xania/ObjectMapper/issues/15

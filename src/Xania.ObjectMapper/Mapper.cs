@@ -7,10 +7,10 @@ using System.Runtime.CompilerServices;
 
 namespace Xania.ObjectMapper
 {
-    public class Mapper
+    public sealed class Mapper
     {
-        private static readonly IReadOnlyList<Func<object, Type, IOption<IMapping>>> _builtInResolvers =
-            Array.AsReadOnly(new Func<object, Type, IOption<IMapping>>[]
+        private static readonly IReadOnlyList<Func<object, Type, MappingResult<IMapping>>> _builtInResolvers =
+            Array.AsReadOnly(new Func<object, Type, MappingResult<IMapping>>[]
             {
                 new PrimitiveMappingResolver().Resolve,
                 new DictionaryMappingResolver().Resolve,
@@ -18,28 +18,22 @@ namespace Xania.ObjectMapper
                 new ObjectMappingResolver().Resolve
             });
 
-        private readonly IReadOnlyList<Func<object, Type, IOption<IMapping>>> _resolvers;
+        private readonly IReadOnlyList<Func<object, Type, MappingResult<IMapping>>> _resolvers;
 
         public Mapper(params IMappingResolver[] resolvers)
-            : this(resolvers.Select<IMappingResolver, Func<object, Type, IOption<IMapping>>>(resolver => resolver.Resolve))
+            : this(resolvers.Select<IMappingResolver, Func<object, Type, MappingResult<IMapping>>>(resolver => resolver.Resolve))
         {
         }
 
-        private Mapper(IEnumerable<Func<object, Type, IOption<IMapping>>> resolvers)
+        private Mapper(IEnumerable<Func<object, Type, MappingResult<IMapping>>> resolvers)
         {
             _resolvers = Array.AsReadOnly(resolvers.Concat(_builtInResolvers).ToArray());
         }
 
-        public static Mapper FromResolvers(params Func<object, Type, IOption<IMapping>>[] resolvers)
+        public static Mapper FromResolvers(params Func<object, Type, MappingResult<IMapping>>[] resolvers)
             => new Mapper(resolvers);
 
         public static Mapper Default { get; } = new Mapper();
-
-        public T MapStringTo<T>(string str)
-        {
-            var obj = Convert.ChangeType(str, typeof(T));
-            return (T)obj;
-        }
 
         private sealed class MappingKey
         {
@@ -76,14 +70,6 @@ namespace Xania.ObjectMapper
             }
         }
 
-        public class DepMapResult
-        {
-            public DepMapResult()
-            {
-
-            }
-        }
-
         private class DependencyMapResult : MapResult
         {
             public IMapping Mapping { get; }
@@ -97,11 +83,11 @@ namespace Xania.ObjectMapper
         private class ResolvedMapResult : MapResult
         {
             public IMapping Mapping { get; }
-            public IReadOnlyList<(string Name, MappingKey Key, PropertyDependency? Property)> Dependencies { get; }
+            public IReadOnlyList<(IDependency Declaration, MappingKey Key)> Dependencies { get; }
             public Action<object?>? SetBackReferences { get; set; }
 
             public ResolvedMapResult(MappingKey key, IMapping mapping,
-                IReadOnlyList<(string Name, MappingKey Key, PropertyDependency? Property)> dependencies) : base(key)
+                IReadOnlyList<(IDependency Declaration, MappingKey Key)> dependencies) : base(key)
             {
                 Mapping = mapping;
                 Dependencies = dependencies;
@@ -119,11 +105,14 @@ namespace Xania.ObjectMapper
 
             try
             {
-                var option = obj == null ? Option<object?>.Some(null) : Resolve(obj, targetType);
-                if (!option.IsSome)
+                var result = obj == null ? MappingResult<object?>.Success(null) : Resolve(obj, targetType);
+                if (result.Status == MappingResultStatus.NoMatch)
                     return MappingResult<T?>.NoMatch();
 
-                var value = option.Value;
+                if (result.Error is { } error)
+                    return MappingResult<T?>.Failure(error);
+
+                var value = result.Value;
                 if (value == null)
                 {
                     if (targetType.IsValueType && Nullable.GetUnderlyingType(targetType) == null)
@@ -144,9 +133,9 @@ namespace Xania.ObjectMapper
             }
         }
 
-        private IOption<object?> Resolve(object obj, Type targetType)
+        private MappingResult<object?> Resolve(object obj, Type targetType)
         {
-            var cache = new Map<MappingKey, object?>();
+            var cache = new Dictionary<MappingKey, object?>();
 
             var stack = new Stack<MapResult>();
             var rootMap = new RootMapResult(new MappingKey(obj, targetType));
@@ -155,7 +144,8 @@ namespace Xania.ObjectMapper
             while (stack.Count > 0)
             {
                 var curr = stack.Pop();
-                if (cache[curr.Key].IsSome || stack.Any(e => Equals(e.Key, curr.Key)))
+                // Queued siblings are not active ancestors and must not suppress this mapping.
+                if (cache.ContainsKey(curr.Key) || stack.OfType<ResolvedMapResult>().Any(e => Equals(e.Key, curr.Key)))
                     continue;
 
                 if (curr is RootMapResult root)
@@ -163,21 +153,22 @@ namespace Xania.ObjectMapper
                     if (root.Key.Source != null)
                     {
                         var mapping = FindMapping(root.Key.Source, root.Key.TargetType);
-                        if (mapping.IsSome)
-                            stack.Push(new DependencyMapResult(root.Key, mapping.Value!));
+                        if (mapping.Error is { } error)
+                            return MappingResult<object?>.Failure(error);
+                        if (mapping.Status == MappingResultStatus.Success)
+                            stack.Push(new DependencyMapResult(root.Key, mapping.Value));
                     }
                 }
                 else if (curr is DependencyMapResult dependencyMap)
                 {
                     var dependencies = dependencyMap.Mapping.Dependencies
-                        .Select(dep => (dep.Name, Key: new MappingKey(dep.Value, dep.TargetType),
-                            Property: dep as PropertyDependency))
+                        .Select(dep => (Declaration: dep, Key: new MappingKey(dep.Value, dep.TargetType)))
                         .ToArray();
                     stack.Push(new ResolvedMapResult(dependencyMap.Key, dependencyMap.Mapping, dependencies));
                     foreach (var dependency in dependencies)
                     {
                         // A writable back-reference must wait until its ancestor has been created.
-                        if (dependencyMap.Mapping is ObjectMapping && dependency.Property is { } property
+                        if (dependencyMap.Mapping is ObjectMapping && dependency.Declaration is PropertyDependency property
                             && dependency.Key.Source != null && !property.Property.IsReadOnly)
                         {
                             var ancestor = stack.OfType<ResolvedMapResult>().FirstOrDefault(pending =>
@@ -186,9 +177,8 @@ namespace Xania.ObjectMapper
                             {
                                 ancestor.SetBackReferences += target =>
                                 {
-                                    var owner = cache[dependencyMap.Key];
-                                    if (owner.IsSome)
-                                        property.SetValue(owner.Value, target);
+                                    if (cache.TryGetValue(dependencyMap.Key, out var owner))
+                                        property.SetValue(owner, target);
                                 };
                                 continue;
                             }
@@ -199,10 +189,17 @@ namespace Xania.ObjectMapper
                 }
                 else if (curr is ResolvedMapResult resolved)
                 {
-                    var deps = resolved.Dependencies.Select(dep => Pair.Create(dep.Name, cache[dep.Key]));
+                    var values = new Dictionary<string, (IDependency Declaration, object? Value)>(StringComparer.InvariantCultureIgnoreCase);
+                    foreach (var dependency in resolved.Dependencies)
+                    {
+                        if (cache.TryGetValue(dependency.Key, out var value))
+                            values.Add(dependency.Declaration.Name, (dependency.Declaration, value));
+                    }
 
-                    var instance = resolved.Mapping.Create(new Values(deps));
-                    if (instance.IsSome)
+                    var instance = resolved.Mapping.Create(new ResolvedValues(values));
+                    if (instance.Error is { } error)
+                        return MappingResult<object?>.Failure(error);
+                    if (instance.Status == MappingResultStatus.Success)
                     {
                         cache.Add(curr.Key, instance.Value);
                         resolved.SetBackReferences?.Invoke(instance.Value);
@@ -212,25 +209,27 @@ namespace Xania.ObjectMapper
                     throw new NotImplementedException($"Type pattern: {curr.GetType()}");
             }
 
-            return cache[rootMap.Key];
+            return cache.TryGetValue(rootMap.Key, out var mapped)
+                ? MappingResult<object?>.Success(mapped)
+                : MappingResult<object?>.NoMatch();
         }
 
-        private IOption<IMapping> FindMapping(object source, Type targetType)
+        private MappingResult<IMapping> FindMapping(object source, Type targetType)
         {
             foreach (var resolver in _resolvers)
             {
                 var mapping = resolver(source, targetType);
-                if (mapping.IsSome)
+                if (mapping.Status != MappingResultStatus.NoMatch)
                     return mapping;
             }
 
-            return Option<IMapping>.None();
+            return MappingResult<IMapping>.NoMatch();
         }
     }
 
-    public class ObjectMappingResolver : IMappingResolver
+    internal sealed class ObjectMappingResolver : IMappingResolver
     {
-        public IOption<IMapping> Resolve(object obj, Type targetType)
+        public MappingResult<IMapping> Resolve(object obj, Type targetType)
         {
             if (obj is IEnumerable<KeyValuePair<string, object?>> pairs)
                 return CreateObjectMapping(pairs, targetType);
@@ -242,7 +241,7 @@ namespace Xania.ObjectMapper
             );
         }
 
-        private IOption<ObjectMapping> CreateObjectMapping(IEnumerable<KeyValuePair<string, object?>> pairs, Type targetType)
+        private MappingResult<IMapping> CreateObjectMapping(IEnumerable<KeyValuePair<string, object?>> pairs, Type targetType)
         {
             var ctor =
                 targetType
@@ -251,103 +250,103 @@ namespace Xania.ObjectMapper
                     .FirstOrDefault();
 
             if (ctor == null)
-                return Option<ObjectMapping>.None();
+                return MappingResult<IMapping>.NoMatch();
 
-            return new ObjectMapping(pairs, targetType, ctor).Some();
+            return MappingResult<IMapping>.Success(new ObjectMapping(pairs, targetType, ctor));
         }
     }
 
-    public class PrimitiveMappingResolver : IMappingResolver
+    internal sealed class PrimitiveMappingResolver : IMappingResolver
     {
         private static TerminalMapping Term(object? obj)
         {
             return new TerminalMapping(obj);
         }
 
-        public IOption<IMapping> Resolve(object obj, Type targetType)
+        public MappingResult<IMapping> Resolve(object obj, Type targetType)
         {
             if (targetType == typeof(float))
-                return Term(Convert.ToSingle(obj)).Some();
+                return MappingResult<IMapping>.Success(Term(Convert.ToSingle(obj)));
 
             if (targetType == typeof(decimal))
-                return Term(Convert.ToDecimal(obj)).Some();
+                return MappingResult<IMapping>.Success(Term(Convert.ToDecimal(obj)));
 
             if (targetType == typeof(string))
-                return Term(Convert.ToString(obj)).Some();
+                return MappingResult<IMapping>.Success(Term(Convert.ToString(obj)));
 
             if (targetType == typeof(bool))
-                return Term(Convert.ToBoolean(obj)).Some();
+                return MappingResult<IMapping>.Success(Term(Convert.ToBoolean(obj)));
 
             if (targetType == typeof(byte))
-                return Term(Convert.ToByte(obj)).Some();
+                return MappingResult<IMapping>.Success(Term(Convert.ToByte(obj)));
 
             if (targetType == typeof(char))
-                return Term(Convert.ToChar(obj)).Some();
+                return MappingResult<IMapping>.Success(Term(Convert.ToChar(obj)));
 
             if (targetType == typeof(double))
-                return Term(Convert.ToDouble(obj)).Some();
+                return MappingResult<IMapping>.Success(Term(Convert.ToDouble(obj)));
 
             if (targetType == typeof(Int16))
-                return Term(Convert.ToInt16(obj)).Some();
+                return MappingResult<IMapping>.Success(Term(Convert.ToInt16(obj)));
 
             if (targetType == typeof(Int32))
-                return Term(Convert.ToInt32(obj)).Some();
+                return MappingResult<IMapping>.Success(Term(Convert.ToInt32(obj)));
 
             if (targetType == typeof(Int64))
-                return Term(Convert.ToInt64(obj)).Some();
+                return MappingResult<IMapping>.Success(Term(Convert.ToInt64(obj)));
 
             if (targetType == typeof(SByte))
-                return Term(Convert.ToSByte(obj)).Some();
+                return MappingResult<IMapping>.Success(Term(Convert.ToSByte(obj)));
 
             var converter = TypeDescriptor.GetConverter(targetType);
             if (converter.CanConvertFrom(obj.GetType()))
-                return Term(converter.ConvertFrom(obj)).Some();
+                return MappingResult<IMapping>.Success(Term(converter.ConvertFrom(obj)));
 
             if (targetType.IsGenericType && targetType.GetGenericTypeDefinition() == typeof(Nullable<>))
-                return new NullableMapping(obj, Nullable.GetUnderlyingType(targetType)).Some();
+                return MappingResult<IMapping>.Success(new NullableMapping(obj, Nullable.GetUnderlyingType(targetType)));
 
-            return Option<IMapping>.None();
+            return MappingResult<IMapping>.NoMatch();
         }
     }
 
-    public class NullableMapping : IMapping
+    internal sealed class NullableMapping : IMapping
     {
         public NullableMapping(object value, Type underlyingType)
         {
-            Dependencies = new[]
-                {new GenericDependency {Name = "obj", Value = value, TargetType = underlyingType}};
+            Dependencies = Array.AsReadOnly(new[]
+                {new Dependency("obj", value, underlyingType)});
         }
 
         public IEnumerable<IDependency> Dependencies { get; }
 
-        public IOption<object?> Create(IMap<string, object?> values)
+        public MappingResult<object?> Create(ResolvedValues values)
         {
-            return values["obj"];
+            return values.TryGetValue("obj", out var value) ? MappingResult<object?>.Success(value) : MappingResult<object?>.NoMatch();
         }
     }
 
-    public class EnumerableMappingResolver : IMappingResolver
+    internal sealed class EnumerableMappingResolver : IMappingResolver
     {
-        public IOption<IMapping> Resolve(object obj, Type targetType)
+        public MappingResult<IMapping> Resolve(object obj, Type targetType)
         {
             var items = obj is IEnumerable enumerable ? enumerable : new[] { obj };
             if (targetType.IsArray)
             {
                 var elementType = targetType.GetElementType();
-                return new ArrayMapping(items, elementType).Some();
+                return MappingResult<IMapping>.Success(new EnumerableMapping(items, elementType));
             }
 
             if (targetType.IsGenericType && targetType.GetGenericTypeDefinition() == typeof(List<>))
-                return CreateListMapping(items, targetType).Some();
+                return MappingResult<IMapping>.Success(CreateListMapping(items, targetType));
 
             var enumerableType = GetInterfaces(targetType).Where(IsEnumerableType).FirstOrDefault();
             if (enumerableType != null)
             {
                 var elementType = enumerableType.GenericTypeArguments[0];
-                return new EnumerableMapping(items, elementType).Some();
+                return MappingResult<IMapping>.Success(new EnumerableMapping(items, elementType));
             }
 
-            return Option<IMapping>.None();
+            return MappingResult<IMapping>.NoMatch();
         }
 
         private static IMapping CreateListMapping(IEnumerable items, Type targetType)
@@ -383,7 +382,7 @@ namespace Xania.ObjectMapper
         }
     }
 
-    public class EnumerableMapping : IMapping
+    internal sealed class EnumerableMapping : IMapping
     {
         private readonly Type _elementType;
 
@@ -397,52 +396,16 @@ namespace Xania.ObjectMapper
 
         public IEnumerable<IDependency> Dependencies { get; }
 
-        public IOption<object?> Create(IMap<string, object?> values)
+        public MappingResult<object?> Create(ResolvedValues values)
         {
-            var options = Dependencies.Select(dep => values[dep.Name]).ToArray();
-
-            if (!options.IsSome)
-                return Option<object?>.None();
-
-            var content = options.Value!;
+            var content = values.GetArguments(Dependencies.Select(dependency => dependency.Name));
+            if (content == null)
+                return MappingResult<object?>.NoMatch();
 
             var arr = Array.CreateInstance(_elementType, content.Length);
             Array.Copy(content, arr, content.Length);
-            return arr.Some();
+            return MappingResult<object?>.Success(arr);
         }
     }
 
-    public class ArrayMapping : IMapping
-    {
-        private readonly Type _elementType;
-
-        public ArrayMapping(IEnumerable obj, Type elementType)
-        {
-            _elementType = elementType;
-            Dependencies = (
-                from item in obj.OfType<object>()
-                select new GenericDependency
-                {
-                    Name = Guid.NewGuid().ToString(),
-                    Value = item,
-                    TargetType = elementType
-                }
-            ).ToArray();
-        }
-
-        public IEnumerable<IDependency> Dependencies { get; }
-
-        public IOption<object?> Create(IMap<string, object?> values)
-        {
-            var options = Dependencies.Select(dep => values[dep.Name]).ToArray();
-
-            if (!options.IsSome)
-                return Option<object?>.None();
-
-            var content = options.Value!;
-            var arr = Array.CreateInstance(_elementType, content.Length);
-            Array.Copy(content, arr, content.Length);
-            return arr.Some();
-        }
-    }
 }
