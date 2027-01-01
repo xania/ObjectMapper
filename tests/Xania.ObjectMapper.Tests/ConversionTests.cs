@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Newtonsoft.Json;
@@ -304,6 +304,7 @@ namespace Xania.ObjectMapper.Tests
         {
             Assert.Throws<JsonSerializationException>(() => ConvertTo<int>(null));
         }
+
         [Test]
         public void JN06_07_RejectsNullIntegerElementAtItsIndex()
         {
@@ -407,22 +408,23 @@ namespace Xania.ObjectMapper.Tests
         {
             Assert.Throws<MappingException>(() => ConvertTo<int>(null));
         }
+
         [Test]
-        public void JN06_07_SkipsNullIntegerElement()
+        public void JN06_07_RejectsNullIntegerElementAtItsIndex()
         {
-            var result = ConvertRequired<CollectionOwner>(ItemsWithNull());
-            Assert.That(result.Items, Is.SameAs(result.OriginalItems));
-            Assert.That(result.Items, Is.EqualTo(new[] { 0, 2, 1, 2 }));
+            var error = Assert.Throws<MappingException>(() => ConvertTo<CollectionOwner>(ItemsWithNull()));
+            Assert.That(error?.Path, Is.EqualTo("Items[1]"));
+            Assert.That(error?.InnerException, Is.TypeOf<InvalidCastException>());
         }
 
         [Test]
-        public void JN13_02_RejectsInvalidIntegerWithoutMemberPath()
+        public void JN13_02_ReportsInvalidIntegerAtNestedPath()
         {
             var root = Assert.Throws<MappingException>(() => ConvertTo<int>("abc"));
             var error = Assert.Throws<MappingException>(() => ConvertTo<Family>(FamilyWithAge("abc")));
             Assert.That(error?.InnerException, Is.TypeOf<FormatException>());
             Assert.That(error?.InnerException?.Message, Is.EqualTo(root?.InnerException?.Message));
-            Assert.That(error?.Message, Does.Not.Contain("child.age").IgnoreCase);
+            Assert.That(error?.Path, Is.EqualTo("child.age"));
         }
 
     }
