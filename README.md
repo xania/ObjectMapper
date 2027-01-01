@@ -130,3 +130,5 @@ element. It is empty for a failure at the root.
 
 
 See the [public API audit and migration notes](tests/MappingBaseline.md#public-api-audit-in-40).
+See the [supported API and migration guide](MIGRATION.md) for resolver setup,
+breaking changes, and before-and-after examples.

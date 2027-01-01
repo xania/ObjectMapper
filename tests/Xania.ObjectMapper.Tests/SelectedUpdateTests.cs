@@ -1,5 +1,6 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 
 namespace Xania.ObjectMapper.Tests
@@ -16,10 +17,10 @@ namespace Xania.ObjectMapper.Tests
             public ICollection<int> Items { get; } = new List<int> { 0 };
         }
 
-        private sealed class Selection(object source, Dictionary<string, object?> values) : IMappingResolver
+        private sealed class Selection(object source, Dictionary<string, object?> values, Type? selectionType = null) : IMappingResolver
         {
             public MappingResult<IMapping> Resolve(object value, Type targetType) =>
-                ReferenceEquals(value, source) && targetType == typeof(Target)
+                ReferenceEquals(value, source) && targetType == (selectionType ?? typeof(Target))
                     ? MappingResult<IMapping>.Success(Mapping.Object(values, targetType))
                     : MappingResult<IMapping>.NoMatch();
         }
@@ -136,6 +137,104 @@ namespace Xania.ObjectMapper.Tests
             Assert.That(destination.Count, Is.Null);
             Assert.That(destination.Age, Is.EqualTo(51));
             Assert.That(destination.Kept, Is.EqualTo("existing"));
+        }
+
+        private sealed class ConstructorTarget(int age)
+        {
+            public int Age { get; set; } = age;
+            public string Name { get; set; } = "initial";
+        }
+
+        private sealed class DisposableItem : IDisposable
+        {
+            public void Dispose() { }
+        }
+
+        private sealed class CollectionTarget
+        {
+            public List<IDisposable> Items { get; set; } = new List<IDisposable>();
+        }
+
+        private sealed class GetterCollectionTarget
+        {
+            public IList<int> Items { get; } = new List<int> { 0 };
+            public string Name { get; set; } = "initial";
+        }
+
+        [Test]
+        public void MappingPlanExposesAReadOnlyDependencySnapshot()
+        {
+            var selected = new Dictionary<string, object?> { ["Name"] = "first" };
+            var plan = Mapping.Object<Target>(selected);
+            selected["Name"] = "changed";
+            var dependencies = plan.Dependencies;
+            Assert.That(dependencies, Is.Not.InstanceOf<IDependency[]>());
+            Assert.That(dependencies.Single().Value, Is.EqualTo("first"));
+            Assert.That(dependencies, Is.InstanceOf<IList<IDependency>>());
+            var view = (IList<IDependency>)dependencies;
+            Assert.Throws<NotSupportedException>(() => view[0] = new Dependency("Name", "overwritten", typeof(string)));
+            Assert.That(plan.Dependencies.Single().Value, Is.EqualTo("first"));
+        }
+
+        [Test]
+        public void ConfiguredPopulateValidatesWritableConstructorMatchedPropertyBeforeUpdating()
+        {
+            var source = new object();
+            var invalid = new Dictionary<string, object?> { ["Age"] = "bad", ["Name"] = "new" };
+            var destination = new ConstructorTarget(23);
+            var mapper = new Mapper(new Selection(source, invalid, typeof(ConstructorTarget)));
+            var rejected = mapper.Populate(source, destination);
+            Assert.That(rejected.Status, Is.EqualTo(MappingResultStatus.Failure));
+            AssertFailure(rejected.Error, "Age", typeof(FormatException));
+            Assert.That(destination.Age, Is.EqualTo(23));
+            Assert.That(destination.Name, Is.EqualTo("initial"));
+
+            var valid = new Dictionary<string, object?> { ["Age"] = "51", ["Name"] = "new" };
+            mapper = new Mapper(new Selection(source, valid, typeof(ConstructorTarget)));
+            Assert.That(mapper.Populate(source, destination).Value, Is.SameAs(destination));
+            Assert.That(destination.Age, Is.EqualTo(51));
+            Assert.That(destination.Name, Is.EqualTo("new"));
+        }
+
+        [Test]
+        public void ConcreteListReportsUnmappableElementIndex()
+        {
+            var source = new { Items = new object[] { new DisposableItem(), new object() } };
+            var mapper = Mapper.FromResolvers((value, type) =>
+                value is DisposableItem && type == typeof(IDisposable)
+                    ? MappingResult<IMapping>.Success(Mapping.Constant(value))
+                    : MappingResult<IMapping>.NoMatch());
+            var result = mapper.Map<CollectionTarget>(source);
+            Assert.That(result.Status, Is.EqualTo(MappingResultStatus.Failure));
+            Assert.That(result.Error?.Path, Is.EqualTo("Items[1]"));
+        }
+
+        [Test]
+        public void GetterOnlyListUsesInheritedCollectionAddDuringPopulate()
+        {
+            var destination = new GetterCollectionTarget();
+            var result = Mapper.Default.Populate(new { Name = "new", Items = new[] { "2", "1" } }, destination);
+            Assert.That(result.Status, Is.EqualTo(MappingResultStatus.Success));
+            Assert.That(result.Value, Is.SameAs(destination));
+            Assert.That(destination.Items, Is.EqualTo(new[] { 0, 2, 1 }));
+            Assert.That(destination.Name, Is.EqualTo("new"));
+        }
+
+        private sealed class ReadOnlyGetterTarget
+        {
+            public IList<int> Items { get; } = Array.AsReadOnly(new[] { 0 });
+            public string Name { get; set; } = "initial";
+        }
+
+        [Test]
+        public void ReadOnlyCollectionFailsDuringPreparationWithoutChangingOtherProperties()
+        {
+            var destination = new ReadOnlyGetterTarget();
+            var result = Mapper.Default.Populate(new { Name = "new", Items = new[] { "2" } }, destination);
+            Assert.That(result.Status, Is.EqualTo(MappingResultStatus.Failure));
+            Assert.That(result.Error?.Reason, Does.Contain("read-only"));
+            Assert.That(destination.Items, Is.EqualTo(new[] { 0 }));
+            Assert.That(destination.Name, Is.EqualTo("initial"));
         }
 
         private static void AssertFailure(MappingException? error, string path, Type cause)

@@ -32,7 +32,9 @@ namespace Xania.ObjectMapper
             var keyValuePairs = pairs as KeyValuePair<string, object?>[] ?? pairs.ToArray();
             var parameters = ctor.GetParameters();
             var excludes = parameters.ToLookup(p => p.Name, StringComparer.InvariantCultureIgnoreCase);
-            var propertyMappings = SelectProperties(keyValuePairs, targetType).Where(p => !excludes.Contains(p.Name));
+            var selected = SelectProperties(keyValuePairs, targetType).ToArray();
+            var propertyMappings = selected.Where(p => !excludes.Contains(p.Name));
+            PopulateProperties = Array.AsReadOnly(selected.Where(p => !excludes.Contains(p.Name) || !p.Property.IsReadOnly).ToArray());
 
             var parameterMappings =
                 from sourceKvp in keyValuePairs
@@ -40,7 +42,7 @@ namespace Xania.ObjectMapper
                 where string.Equals(targetPar.Name, sourceKvp.Key, StringComparison.InvariantCultureIgnoreCase)
                 select new Dependency(targetPar.Name, sourceKvp.Value, targetPar.ParameterType);
 
-            Dependencies = propertyMappings.Cast<IDependency>().Concat(parameterMappings).ToArray();
+            Dependencies = Array.AsReadOnly(propertyMappings.Cast<IDependency>().Concat(parameterMappings).ToArray());
         }
 
         internal static IEnumerable<PropertyDependency> SelectProperties(
@@ -67,6 +69,7 @@ namespace Xania.ObjectMapper
                 update.Property.SetValue(instance, update.Value);
         }
 
+        internal IReadOnlyList<PropertyDependency> PopulateProperties { get; }
         private ConstructorInfo Ctor { get; }
         public IEnumerable<IDependency> Dependencies { get; }
 

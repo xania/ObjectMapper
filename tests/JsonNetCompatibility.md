@@ -99,7 +99,7 @@ without implying incremental construction by the buffered adapter.
 | JN11_01 | Map two links to one child in a single operation. Both must reference the same new child and its parent must be the new root. | Supported | Checks shared references and writable back-references by identity. | [Paired tests][refs] use default MapTo and Json.NET PreserveReferencesHandling.Objects. Extends the [cycle test][cycle] from [#15][15]. | [#21][21] |
 | JN11_02 | On the JN11_01 graph, explicitly ignore loops. Keep both children’s values and omit each Parent edge. | Missing | A caller may need an acyclic result. | [Json.NET test][refs] verifies absent keys with ReferenceLoopHandling.Ignore. MapTo restores Parent and offers no ignore policy. | [#23][23] |
 | JN11_03 | On the same graph, explicitly reject the cycle. | Missing | Callers need to detect a loop without silently dropping an edge. | [Json.NET test][refs] expects JsonSerializationException with ReferenceLoopHandling.Error. MapTo completes JN11_01 and offers no reject policy. | [#23][23] |
-| JN11_04 | Map two distinct anonymous children that compare equal (Value = 7) to the same target type in one operation. Keep them distinct. | Missing | Value equality must not create aliases. | [Tests][refs] show Json.NET with PreserveReferencesHandling.Objects keeps two objects. Default MapTo merges them because [cache keys][keys] compare source values with Equals. | [#23][23] |
+| JN11_04 | Map two distinct anonymous children that compare equal (Value = 7) to the same target type in one operation. Keep them distinct. | Supported | Value equality must not create aliases. | [Paired tests][refs] verify that Default MapTo and Json.NET with PreserveReferencesHandling.Objects both preserve distinct references. | [#23][23] |
 | JN12_01 | Capture extra = keep, emit it at the top level, omit disabled Detail (JN12_03) and invoke the post-read callback once with Name = Ada. | Missing | Checks retention and callback timing independently of ordinary binding. | [Characterization][round]. Json.NET fills JsonExtensionData and invokes OnDeserialized once. MapTo binds Ada, leaves Extras empty and makes zero calls. The wire projection emits only Name. | [#23][23] capture and hooks |
 | JN12_02 | With no extension bag, ignore extra by default and reject it under a strict policy. | Partially supported | Distinguishes tolerant binding from schema validation. | [Pair and strict reference][round]. Both retain only Ada. MissingMemberHandling.Error throws JsonSerializationException for the same input. MapTo accepts it and exposes no equivalent strict setting. | [#23][23] unknown keys |
 | JN12_03 | Write Detail when Enabled is true and omit it when false. | Partially supported | Checks both branches of a source predicate. | [Pair and characterization][round]. Both emit visible. Json.NET honors ShouldSerializeDetail and emits {} when disabled. MapTo copies hidden into the wire object. | [#18][18], [#23][23] selection |
@@ -124,13 +124,13 @@ each of `net472` and `net10.0` with zero failures and zero skips.
 After integrating the later resolver changes, the configured Populate fixture
 in [SelectedUpdateTests.cs][selectedUpdates] uses the current two-argument
 resolver contract. The focused suite includes the #5 characterization tests,
-JN01_02, JN02_01-03, JN04_01, JN06_07, JN13_01-02 and circular identity.
+JN01_02, JN02_01-03, JN04_01, JN06_07, JN13_01-02 and circular identity. The review regressions also cover immutable mapping plans, constructor-matched writable Populate members, concrete list failure indexes and inherited collection Add.
 Release build, format verification and both local package consumers passed.
 
 | Framework | Focused passed | Full suite passed | Failed | Skipped |
 | --- | ---: | ---: | ---: | ---: |
-| `net472` | 43 | 151 | 0 | 0 |
-| `net10.0` | 43 | 151 | 0 | 0 |
+| `net472` | 48 | 157 | 0 | 0 |
+| `net10.0` | 48 | 157 | 0 | 0 |
 
 ```powershell
 dotnet test tests/Xania.ObjectMapper.Tests/Xania.ObjectMapper.Tests.csproj -c Release --no-build --filter 'FullyQualifiedName~SelectedUpdateTests|FullyQualifiedName~MappingCharacterizationTests|FullyQualifiedName~JN01_02|FullyQualifiedName~JN02_|FullyQualifiedName~JN04_01|FullyQualifiedName~ReferenceTests|FullyQualifiedName~CircularTest|FullyQualifiedName~InferredConstructorDistinguishesOmittedOptionalArgumentFromExplicitNull'
@@ -212,9 +212,11 @@ then reverse the root order to get other:x wherever lookup reaches root.
 
 ## Reference identity and polymorphism audit
 
-For the [final audit][23], track selectable loop handling (JN11_02–03)
-and source identity in the operation cache (JN11_04) as separate engine
-work. The passing mapper characterization for JN11_04 records the defect.
+For the [final audit][23], selectable loop handling (JN11_02–03) remains
+separate engine work. The JN11_04 regression verifies reference identity
+in the operation cache. The full Release suites, including JN11_01, JN11_04,
+the original cycle regression from [#15][15], and deferred dependency
+resolution, each passed 139 tests with zero skips on `net472` and `net10.0`.
 
 [pair]: Xania.ObjectMapper.Tests/ConversionTests.cs#L9
 [collections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L129-L154
@@ -253,5 +255,4 @@ work. The passing mapper characterization for JN11_04 records the defect.
 [construction]: Xania.ObjectMapper.Tests/ConstructionTests.cs
 [animals]: Xania.ObjectMapper.Tests/PolymorphismTests.cs
 [refs]: Xania.ObjectMapper.Tests/ReferenceTests.cs
-[keys]: ../src/Xania.ObjectMapper/Pair.cs
 [selectedUpdates]: Xania.ObjectMapper.Tests/SelectedUpdateTests.cs
