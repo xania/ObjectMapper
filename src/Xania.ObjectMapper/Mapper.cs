@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Runtime.CompilerServices;
 
 namespace Xania.ObjectMapper
 {
@@ -40,26 +41,38 @@ namespace Xania.ObjectMapper
 
         public static Mapper Default { get; } = new Mapper();
 
+        private sealed class MappingKey
+        {
+            public MappingKey(object? source, Type targetType)
+            {
+                Source = source;
+                TargetType = targetType;
+            }
+
+            public object? Source { get; }
+            public Type TargetType { get; }
+
+            public override bool Equals(object? obj) =>
+                obj is MappingKey other && ReferenceEquals(Source, other.Source) && TargetType == other.TargetType;
+
+            public override int GetHashCode() =>
+                (Source == null ? 0 : RuntimeHelpers.GetHashCode(Source)) ^ TargetType.GetHashCode();
+        }
+
         abstract class MapResult
         {
-            protected MapResult((object? Source, Type TargetType) key)
+            protected MapResult(MappingKey key)
             {
                 Key = key;
             }
 
-            public (object? Source, Type TargetType) Key { get; }
+            public MappingKey Key { get; }
         }
 
         private class RootMapResult : MapResult
         {
-            public object? Obj { get; }
-            public Type Type { get; }
-
-            public RootMapResult(object? obj, Type type)
-                : base((obj, type))
+            public RootMapResult(MappingKey key) : base(key)
             {
-                Obj = obj;
-                Type = type;
             }
         }
 
@@ -67,7 +80,7 @@ namespace Xania.ObjectMapper
         {
             public IMapping Mapping { get; }
 
-            public DependencyMapResult((object? Source, Type TargetType) key, IMapping mapping) : base(key)
+            public DependencyMapResult(MappingKey key, IMapping mapping) : base(key)
             {
                 Mapping = mapping;
             }
@@ -76,11 +89,14 @@ namespace Xania.ObjectMapper
         private class ResolvedMapResult : MapResult
         {
             public IMapping Mapping { get; }
+            public IReadOnlyList<(IDependency Declaration, MappingKey Key)> Dependencies { get; }
             public Action<object?>? SetBackReferences { get; set; }
 
-            public ResolvedMapResult((object? Source, Type TargetType) key, IMapping mapping) : base(key)
+            public ResolvedMapResult(MappingKey key, IMapping mapping,
+                IReadOnlyList<(IDependency Declaration, MappingKey Key)> dependencies) : base(key)
             {
                 Mapping = mapping;
+                Dependencies = dependencies;
             }
         }
 
@@ -125,10 +141,10 @@ namespace Xania.ObjectMapper
 
         private MappingResult<object?> Resolve(object obj, Type targetType)
         {
-            var cache = new Dictionary<(object? Source, Type TargetType), object?>();
+            var cache = new Dictionary<MappingKey, object?>();
 
             var stack = new Stack<MapResult>();
-            var rootMap = new RootMapResult(obj, targetType);
+            var rootMap = new RootMapResult(new MappingKey(obj, targetType));
             stack.Push(rootMap);
 
             while (stack.Count > 0)
@@ -140,9 +156,9 @@ namespace Xania.ObjectMapper
 
                 if (curr is RootMapResult root)
                 {
-                    if (root.Obj != null)
+                    if (root.Key.Source != null)
                     {
-                        var mapping = FindMapping(root.Obj, root.Type);
+                        var mapping = FindMapping(root.Key.Source, root.Key.TargetType);
                         if (mapping.Error is { } error)
                             return MappingResult<object?>.Failure(error);
                         if (mapping.Status == MappingResultStatus.Success)
@@ -151,15 +167,18 @@ namespace Xania.ObjectMapper
                 }
                 else if (curr is DependencyMapResult dependencyMap)
                 {
-                    stack.Push(new ResolvedMapResult(dependencyMap.Key, dependencyMap.Mapping));
-                    foreach (var dependency in dependencyMap.Mapping.Dependencies)
+                    var dependencies = dependencyMap.Mapping.Dependencies
+                        .Select(dep => (Declaration: dep, Key: new MappingKey(dep.Value, dep.TargetType)))
+                        .ToArray();
+                    stack.Push(new ResolvedMapResult(dependencyMap.Key, dependencyMap.Mapping, dependencies));
+                    foreach (var dependency in dependencies)
                     {
                         // A writable back-reference must wait until its ancestor has been created.
-                        if (dependencyMap.Mapping is ObjectMapping && dependency is PropertyDependency property
-                            && property.Value != null && !property.Property.IsReadOnly)
+                        if (dependencyMap.Mapping is ObjectMapping && dependency.Declaration is PropertyDependency property
+                            && dependency.Key.Source != null && !property.Property.IsReadOnly)
                         {
                             var ancestor = stack.OfType<ResolvedMapResult>().FirstOrDefault(pending =>
-                                ReferenceEquals(pending.Key.Source, property.Value) && pending.Key.TargetType == property.TargetType);
+                                pending.Key.Equals(dependency.Key));
                             if (ancestor != null)
                             {
                                 ancestor.SetBackReferences += target =>
@@ -171,17 +190,16 @@ namespace Xania.ObjectMapper
                             }
                         }
 
-                        var rootMapResult = new RootMapResult(dependency.Value, dependency.TargetType);
-                        stack.Push(rootMapResult);
+                        stack.Push(new RootMapResult(dependency.Key));
                     }
                 }
                 else if (curr is ResolvedMapResult resolved)
                 {
                     var values = new Dictionary<string, (IDependency Declaration, object? Value)>(StringComparer.InvariantCultureIgnoreCase);
-                    foreach (var dependency in resolved.Mapping.Dependencies)
+                    foreach (var dependency in resolved.Dependencies)
                     {
-                        if (cache.TryGetValue((dependency.Value, dependency.TargetType), out var value))
-                            values.Add(dependency.Name, (dependency, value));
+                        if (cache.TryGetValue(dependency.Key, out var value))
+                            values.Add(dependency.Declaration.Name, (dependency.Declaration, value));
                     }
 
                     var instance = resolved.Mapping.Create(new ResolvedValues(values));
