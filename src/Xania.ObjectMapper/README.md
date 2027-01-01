@@ -36,9 +36,14 @@ resolver try. Return `MappingResult<IMapping>.Success(mapping)` to accept the so
 A returned `Failure` or an exception ends the operation. Resolver implementations and
 delegates should use immutable configuration so they can be reused safely.
 
-The engine resolves dependencies through the same resolver sequence before
-calling your construction function. For example, this mapping builds the
-`Person` above.
+Use `mapper.CreateScope(localResolver, ...)` to create a child mapper.
+It tries its local registrations in order, then each ancestor's registrations
+from nearest to farthest, then the built-ins. Each child snapshots its
+registrations and can have children of its own.
+
+The engine resolves dependencies from the original requesting scope before
+calling your construction function, even when an ancestor supplied the
+mapping. For example, this mapping builds the `Person` above.
 
 ```csharp
 var age = new Dependency<int>("age", "36");
