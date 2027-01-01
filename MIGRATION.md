@@ -101,6 +101,7 @@ resolver returns an explicit result. This example combines scalar properties,
 a single edge, and a collection of edges. Member names are distinct across
 the two inputs.
 
+<!-- verify-package-example: graphson -->
 ```csharp
 using System;
 using System.Collections.Generic;
@@ -167,6 +168,7 @@ After upgrading, select the plan in a single resolver. The object factory
 binds the vertex members and the collection factory builds an `int[]`.
 The integer conversion and custom object construction use the same mapper.
 
+<!-- verify-package-example: graphs -->
 ```csharp
 using System;
 using System.Collections.Generic;
