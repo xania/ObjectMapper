@@ -88,12 +88,94 @@ function Format-AnnotatedApiType($type, $provider, $context) {
     Format-ApiType $type ($context.Create($provider)) $flags $annotationContext
 }
 
-function Format-GenericParameter($parameter) {
-    $constraints = $parameter.GetGenericParameterConstraints() | ForEach-Object { Format-ApiType $_ }
-    $attributes = $parameter.GenericParameterAttributes
-    if ($attributes -ne 'None' -or $constraints) {
-        return "$($parameter.Name) [$attributes; $($constraints -join ', ')]"
+function Get-NullableDeclarationContext($member) {
+    while ($member) {
+        $attribute = $member.GetCustomAttributesData() | Where-Object {
+            $_.AttributeType.FullName -ceq 'System.Runtime.CompilerServices.NullableContextAttribute'
+        }
+        if ($attribute) { return [byte]$attribute.ConstructorArguments[0].Value }
+        $member = $member.DeclaringType
     }
+    return [byte]0
+}
+
+function Get-GenericNullableFlag($parameter) {
+    $attribute = $parameter.GetCustomAttributesData() | Where-Object {
+        $_.AttributeType.FullName -ceq 'System.Runtime.CompilerServices.NullableAttribute'
+    }
+    if ($attribute) {
+        $value = $attribute.ConstructorArguments[0].Value
+        if ($value -is [byte]) { return $value }
+        return [byte]$value[0].Value
+    }
+    $member = if ($parameter.DeclaringMethod) { $parameter.DeclaringMethod } else { $parameter.DeclaringType }
+    return (Get-NullableDeclarationContext $member)
+}
+
+function Get-ConstraintNullableFlags($metadata, $constraint, [byte]$contextFlag, [int]$slots) {
+    $flags = @($contextFlag)
+    foreach ($handle in $constraint.GetCustomAttributes()) {
+        $attribute = $metadata.GetCustomAttribute($handle)
+        $typeHandle = if ($attribute.Constructor.Kind -eq 'MethodDefinition') {
+            $metadata.GetMethodDefinition([System.Reflection.Metadata.MethodDefinitionHandle]$attribute.Constructor).GetDeclaringType()
+        } elseif ($attribute.Constructor.Kind -eq 'MemberReference') {
+            $metadata.GetMemberReference([System.Reflection.Metadata.MemberReferenceHandle]$attribute.Constructor).Parent
+        }
+        $type = if ($typeHandle.Kind -eq 'TypeDefinition') {
+            $metadata.GetTypeDefinition([System.Reflection.Metadata.TypeDefinitionHandle]$typeHandle)
+        } elseif ($typeHandle.Kind -eq 'TypeReference') {
+            $metadata.GetTypeReference([System.Reflection.Metadata.TypeReferenceHandle]$typeHandle)
+        }
+        if (!$type -or $metadata.GetString($type.Name) -cne 'NullableAttribute' -or
+            $metadata.GetString($type.Namespace) -cne 'System.Runtime.CompilerServices') { continue }
+        $blob = $metadata.GetBlobReader($attribute.Value)
+        if ($blob.ReadUInt16() -ne 1) { throw 'Invalid nullable constraint metadata.' }
+        if ($blob.RemainingBytes -eq 3) { $flags = @($blob.ReadByte()) }
+        else {
+            $count = $blob.ReadInt32()
+            if ($count -lt 1 -or $count -ne ($blob.RemainingBytes - 2)) { throw 'Invalid nullable constraint flags.' }
+            $flags = @($blob.ReadBytes($count))
+        }
+        if ($blob.ReadUInt16() -ne 0 -or $blob.RemainingBytes -ne 0) { throw 'Invalid nullable constraint attribute.' }
+        break
+    }
+    if ($flags.Count -eq 1) { $flags = @($flags[0]) * $slots }
+    if ($flags.Count -ne $slots -or @($flags | Where-Object { $_ -notin 0,1,2 }).Count) {
+        throw 'Unexpected nullable constraint annotation shape.'
+    }
+    return ($flags -join ',')
+}
+
+function Format-GenericParameter($parameter) {
+    # GenericParameterAttributes does not encode notnull or class?; annotations
+    # may be explicit on the generic parameter or inherited from its context.
+    $attributes = $parameter.GenericParameterAttributes
+    $annotation = Get-GenericNullableFlag $parameter
+    $member = if ($parameter.DeclaringMethod) { $parameter.DeclaringMethod } else { $parameter.DeclaringType }
+    $contextFlag = Get-NullableDeclarationContext $member
+    $metadataParameter = $metadata.GetGenericParameter([System.Reflection.Metadata.Ecma335.MetadataTokens]::GenericParameterHandle($parameter.MetadataToken -band 0x00ffffff))
+    $typeArguments = $parameter.DeclaringType.GetGenericArguments()
+    $methodArguments = if ($parameter.DeclaringMethod) { $parameter.DeclaringMethod.GetGenericArguments() } else { @() }
+    $constraints = @(foreach ($handle in $metadataParameter.GetConstraints()) {
+        $constraint = $metadata.GetGenericParameterConstraint($handle)
+        $token = [System.Reflection.Metadata.Ecma335.MetadataTokens]::GetToken($constraint.Type)
+        $type = $parameter.Module.ResolveType($token, [Type[]]$typeArguments, [Type[]]$methodArguments)
+        $name = Format-ApiType $type
+        if ($type -eq [ValueType] -and ($attributes -band [Reflection.GenericParameterAttributes]::NotNullableValueTypeConstraint)) {
+            $name
+        } else {
+            $flags = Get-ConstraintNullableFlags $metadata $constraint $contextFlag (Get-NullableSlotCount $type)
+            "$name nullable=$flags"
+        }
+    })
+    [Array]::Sort($constraints, [StringComparer]::Ordinal)
+    $parts = @(if ($attributes -ne 'None') { "$attributes" }; $constraints)
+    if (!($attributes -band [Reflection.GenericParameterAttributes]::NotNullableValueTypeConstraint)) {
+        if ($attributes -band [Reflection.GenericParameterAttributes]::ReferenceTypeConstraint) { $parts += "nullable=$annotation" }
+        elseif ($annotation -eq 1) { $parts += 'notnull' }
+        elseif ($annotation -eq 0) { $parts += 'nullable-oblivious' }
+    }
+    if ($parts.Count) { return "$($parameter.Name) [$($parts -join '; ')]" }
     return $parameter.Name
 }
 
@@ -106,7 +188,12 @@ function Format-Parameter($parameter, $context) {
     return "$modifiers$type $($parameter.Name)$default"
 }
 
-$assembly = [Reflection.Assembly]::LoadFile((Resolve-Path -LiteralPath $AssemblyPath).Path)
+$assemblyFile = (Resolve-Path -LiteralPath $AssemblyPath).Path
+$assembly = [Reflection.Assembly]::LoadFile($assemblyFile)
+$metadataStream = [IO.File]::OpenRead($assemblyFile)
+$metadataPe = [System.Reflection.PortableExecutable.PEReader]::new($metadataStream)
+$metadata = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($metadataPe)
+try {
 $context = [Reflection.NullabilityInfoContext]::new()
 $flags = [Reflection.BindingFlags]'Public, NonPublic, Instance, Static, DeclaredOnly'
 function Get-ApiType($type) {
@@ -175,3 +262,7 @@ $signatures = foreach ($type in $assembly.GetExportedTypes() | Where-Object { !$
 }
 [Array]::Sort($signatures, [StringComparer]::Ordinal)
 $signatures
+} finally {
+    $metadataPe.Dispose()
+    $metadataStream.Dispose()
+}

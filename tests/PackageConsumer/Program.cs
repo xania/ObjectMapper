@@ -39,6 +39,10 @@ public static class Program
         var numbers = mapper.MapTo<int[]>(new Plan(typeof(int[]), collection));
         Require(numbers is not null && numbers.SequenceEqual(new[] { 2, 1, 2 }), "collection factory");
 
+        var nullableCollection = Mapping.Collection<string?>(new string?[] { "first", null });
+        var nullableItems = mapper.MapTo<string?[]>(new Plan(typeof(string[]), nullableCollection));
+        Require(nullableItems is not null && nullableItems.SequenceEqual(new string?[] { "first", null }), "nullable collection factory");
+
         Console.WriteLine("Package consumer verified mapping results, convenience methods, resolvers, dependencies and factories.");
     }
 

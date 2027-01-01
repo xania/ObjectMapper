@@ -16,6 +16,14 @@ namespace ApiFixture
         public T Get<T>(System.Func<int, T> factory) => factory(0);
         public T? GetOptional<T>(System.Func<T, T?> factory, T value) => factory(value);
 
+        public void Unconstrained<T>() { }
+        public void NotNull<T>() where T : notnull { }
+        public void Reference<T>() where T : class { }
+        public void NullableReference<T>() where T : class? { }
+        public void InterfaceConstraint<T>() where T : System.IDisposable { }
+        public void NullableInterfaceConstraint<T>() where T : System.IDisposable? { }
+        public void NestedNullableConstraint<T>() where T : System.Collections.Generic.IEnumerable<string?> { }
+
         protected class Nested
         {
             internal Nested() { }
@@ -40,6 +48,13 @@ $reviewed = @(
     'ApiFixture.Contract | public property Name get_Name() -> System.String'
     'ApiFixture.Contract | public Get<T>(System.Func<System.Int32, T> factory) -> T'
     'ApiFixture.Contract | public GetOptional<T>(System.Func<T, T?> factory, T value) -> T?'
+    'ApiFixture.Contract | public Unconstrained<T>() -> System.Void'
+    'ApiFixture.Contract | public NotNull<T [notnull]>() -> System.Void'
+    'ApiFixture.Contract | public Reference<T [ReferenceTypeConstraint; nullable=1]>() -> System.Void'
+    'ApiFixture.Contract | public NullableReference<T [ReferenceTypeConstraint; nullable=2]>() -> System.Void'
+    'ApiFixture.Contract | public InterfaceConstraint<T [System.IDisposable nullable=1; nullable-oblivious]>() -> System.Void'
+    'ApiFixture.Contract | public NullableInterfaceConstraint<T [System.IDisposable nullable=2; nullable-oblivious]>() -> System.Void'
+    'ApiFixture.Contract | public NestedNullableConstraint<T [System.Collections.Generic.IEnumerable<System.String> nullable=1,2; nullable-oblivious]>() -> System.Void'
     'protected class ApiFixture.Contract+Nested'
     'sealed class ApiFixture.Contract+Nested+Visible'
 )
@@ -87,6 +102,38 @@ $cases = @(
         Diagnostics = @(
             'Added ApiFixture.Contract | public Get<T>(System.Func<System.Int32, T> factory) -> T'
             'Removed ApiFixture.Contract | public Get<T>(System.Func<System.Int32, T?> factory) -> T'
+        )
+    }
+    @{
+        Name = 'unconstrained parameter changed to notnull'
+        Baseline = $reviewed -creplace 'Unconstrained<T>', 'Unconstrained<T [notnull]>'
+        Diagnostics = @(
+            'Added ApiFixture.Contract | public Unconstrained<T>() -> System.Void'
+            'Removed ApiFixture.Contract | public Unconstrained<T [notnull]>() -> System.Void'
+        )
+    }
+    @{
+        Name = 'notnull parameter changed to unconstrained'
+        Baseline = $reviewed -creplace 'NotNull<T \[notnull\]>', 'NotNull<T>'
+        Diagnostics = @(
+            'Added ApiFixture.Contract | public NotNull<T [notnull]>() -> System.Void'
+            'Removed ApiFixture.Contract | public NotNull<T>() -> System.Void'
+        )
+    }
+    @{
+        Name = 'nullable reference constraint changed to nonnullable'
+        Baseline = $reviewed -creplace 'NullableReference<T \[ReferenceTypeConstraint; nullable=2\]>', 'NullableReference<T [ReferenceTypeConstraint; nullable=1]>'
+        Diagnostics = @(
+            'Added ApiFixture.Contract | public NullableReference<T [ReferenceTypeConstraint; nullable=2]>() -> System.Void'
+            'Removed ApiFixture.Contract | public NullableReference<T [ReferenceTypeConstraint; nullable=1]>() -> System.Void'
+        )
+    }
+    @{
+        Name = 'nullable nested constraint argument changed to nonnullable'
+        Baseline = $reviewed -creplace 'IEnumerable<System.String> nullable=1,2', 'IEnumerable<System.String> nullable=1,1'
+        Diagnostics = @(
+            'Added ApiFixture.Contract | public NestedNullableConstraint<T [System.Collections.Generic.IEnumerable<System.String> nullable=1,2; nullable-oblivious]>() -> System.Void'
+            'Removed ApiFixture.Contract | public NestedNullableConstraint<T [System.Collections.Generic.IEnumerable<System.String> nullable=1,1; nullable-oblivious]>() -> System.Void'
         )
     }
     @{
