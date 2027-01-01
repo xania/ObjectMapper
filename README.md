@@ -126,4 +126,5 @@ failure. A null source succeeds for reference and nullable targets and
 fails for non-nullable value types. Both `MapTo` forms return the successful
 value or throw `MappingException`. See the [migration notes](tests/MappingBaseline.md#entry-point-changes-in-37).
 
-See the [public API audit and migration notes](tests/MappingBaseline.md#public-api-audit-in-40).
+See the [supported API and migration guide](MIGRATION.md) for resolver setup,
+breaking changes, and before-and-after examples.

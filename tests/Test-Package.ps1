@@ -36,26 +36,44 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     $targets += 'net472'
 }
 $cacheId = $id.ToLowerInvariant()
+# Compile the two actual current migration examples, not copied snippets.
+# The historical pre-migration examples deliberately remain non-compilable.
+$guide = Get-Content -LiteralPath "$root/MIGRATION.md" -Raw
+$examples = @([pscustomobject]@{ Name='basic'; Source=(Get-Content -LiteralPath "$PSScriptRoot/PackageConsumer/Program.cs" -Raw) })
+foreach ($name in 'graphson','graphs') {
+    $fence = [regex]::Escape(([string][char]96)*3)
+    $pattern = '(?ms)^<!-- verify-package-example: '+[regex]::Escape($name)+' -->\r?\n'+$fence+'csharp\r?\n(.*?)\r?\n'+$fence+'[ \t]*\r?$'
+    $matches = [regex]::Matches($guide, $pattern)
+    if ($matches.Count -ne 1 -or [string]::IsNullOrWhiteSpace($matches[0].Groups[1].Value)) {
+        throw "Expected exactly one current migration code example named $name."
+    }
+    $examples += [pscustomobject]@{ Name=$name; Source=$matches[0].Groups[1].Value }
+}
+
 foreach ($target in $targets) {
-    Write-Host "Verifying local package consumer for $target"
-    $consumer = "$run/$target"
-    New-Item -ItemType Directory -Path $consumer | Out-Null
-    Copy-Item "$PSScriptRoot/PackageConsumer/Consumer.csproj", "$PSScriptRoot/PackageConsumer/Program.cs" $consumer
-    $cache = "$run/packages-$target"
-    Invoke-DotNet restore $consumer "-p:TargetFrameworks=$target" --source $feed --packages $cache
-    $restored = "$cache/$cacheId/$version/$cacheId.$version.nupkg"
-    if ((Get-FileHash $restored).Hash -ne (Get-FileHash $package).Hash) {
-        throw "$target restored a different package."
-    }
-    Invoke-DotNet build $consumer "-p:TargetFrameworks=$target" -c Release --no-restore
-    $output = "$consumer/bin/Release/$target"
-    if ((Get-FileHash "$output/$id.dll").Hash -ne $dllHash) {
-        throw "$target built with a different assembly."
-    }
-    if ($target -eq 'net472') {
-        & "$output/Consumer.exe"
-        if ($LASTEXITCODE -ne 0) { throw "$target mapping failed." }
-    } else {
-        Invoke-DotNet "$output/Consumer.dll"
+    foreach ($example in $examples) {
+        Write-Host "Verifying local package consumer $($example.Name) for $target"
+        $consumer = "$run/$target/$($example.Name)"
+        New-Item -ItemType Directory -Path $consumer | Out-Null
+        Copy-Item "$PSScriptRoot/PackageConsumer/Consumer.csproj" $consumer
+        Set-Content -LiteralPath "$consumer/Program.cs" -Value $example.Source -Encoding utf8
+        $cache = "$run/packages-$target"
+        Invoke-DotNet restore $consumer "-p:TargetFrameworks=$target" --source $feed --packages $cache
+        $restored = "$cache/$cacheId/$version/$cacheId.$version.nupkg"
+        if ((Get-FileHash $restored).Hash -ne (Get-FileHash $package).Hash) {
+            throw "$target restored a different package."
+        }
+        Invoke-DotNet build $consumer "-p:TargetFrameworks=$target" -c Release --no-restore
+        $output = "$consumer/bin/Release/$target"
+        if ((Get-FileHash "$output/$id.dll").Hash -ne $dllHash) {
+            throw "$target built with a different assembly."
+        }
+        if ($target -eq 'net472') {
+            & "$output/Consumer.exe"
+            if ($LASTEXITCODE -ne 0) { throw "$target $($example.Name) mapping failed." }
+        } else {
+            Invoke-DotNet "$output/Consumer.dll"
+        }
+        Write-Host "Verified $($example.Name) against exact package for $target"
     }
 }
