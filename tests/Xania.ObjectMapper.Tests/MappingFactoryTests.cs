@@ -82,6 +82,25 @@ namespace Xania.ObjectMapper.Tests
             Assert.That(node?.Id, Is.EqualTo(42));
         }
 
+        private sealed class DeferredNodeMapping(IEnumerable<IDependency> dependencies) : IMapping
+        {
+            public IEnumerable<IDependency> Dependencies { get; } = dependencies;
+
+            public MappingResult<object?> Create(ResolvedValues values) =>
+                MappingResult<object?>.Success(new Node((int)values["id"]!));
+        }
+
+        [Test]
+        public void DeferredDependenciesProvideResolvedValues()
+        {
+            var dependencies = new[] { 42 }.Select(id => new Dependency<int>("id", id));
+            var mapping = new DeferredNodeMapping(dependencies);
+
+            var node = new Mapper(new Resolver()).MapTo<Node>(new Candidate(typeof(Node), mapping));
+
+            Assert.That(node?.Id, Is.EqualTo(42));
+        }
+
         [Test]
         public void ResolvedNullIsAvailableToCustomConstruction()
         {
