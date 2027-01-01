@@ -197,6 +197,27 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
+        public void ScopedPopulateUsesNearestSelectionAndPreservesParentSelection()
+        {
+            var source = new object();
+            var parent = new Mapper(new Selection(source, new() { ["Age"] = "41" }, typeof(ConstructorTarget)));
+            var child = parent.CreateScope(new Selection(source, new() { ["Name"] = "child" }, typeof(ConstructorTarget)));
+            var sibling = parent.CreateScope();
+            var parentTarget = new ConstructorTarget(23);
+            var childTarget = new ConstructorTarget(23);
+            var siblingTarget = new ConstructorTarget(23);
+
+            Assert.That(parent.Populate(source, parentTarget).Value, Is.SameAs(parentTarget));
+            Assert.That(child.Populate(source, childTarget).Value, Is.SameAs(childTarget));
+            Assert.That(sibling.Populate(source, siblingTarget).Value, Is.SameAs(siblingTarget));
+            Assert.That(parentTarget.Age, Is.EqualTo(41));
+            Assert.That(parentTarget.Name, Is.EqualTo("initial"));
+            Assert.That(childTarget.Age, Is.EqualTo(23));
+            Assert.That(childTarget.Name, Is.EqualTo("child"));
+            Assert.That(siblingTarget.Age, Is.EqualTo(41));
+            Assert.That(siblingTarget.Name, Is.EqualTo("initial"));
+        }
+        [Test]
         public void ConcreteListReportsUnmappableElementIndex()
         {
             var source = new { Items = new object[] { new DisposableItem(), new object() } };
