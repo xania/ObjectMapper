@@ -59,6 +59,12 @@ Use the same typed declaration for `Get`, or look up a runtime-typed value
 by name. Names must be unique ignoring case. A missing dependency skips
 construction. A resolved null is present.
 
+To wrap a later match, declare `Dependency<T>.NextMatch("inner", source)`
+using the source instance and target type received by the resolver. The mapper
+resumes lookup after the accepting resolver for that dependency. Retrieve the
+inner result with `values.Get(inner)`. Ordinary dependencies of both mappings
+start lookup at the beginning of the requesting scope.
+
 - `Mapping.Constant(value)` returns an already constructed value.
 - `Mapping.Object(members, targetType)` binds named source values to constructor
   parameters and properties. Use `Mapping.Object<Person>(members)` for a known type.

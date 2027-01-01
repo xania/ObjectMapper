@@ -35,6 +35,20 @@ public static class Program
         var resolved = delegateMapper.Map(new Plan(typeof(Person), objectPlan), typeof(Person));
         Require(resolved is { Status: MappingResultStatus.Success, Value: Person { Name: "Ada", Age: 36 } },
             "object factory through a delegate resolver");
+        var wrappedMapper = Mapper.FromResolvers((value, targetType) =>
+        {
+            if (targetType != typeof(Person))
+                return MappingResult<IMapping>.NoMatch();
+            var inner = Dependency<Person>.NextMatch("inner", value);
+            return MappingResult<IMapping>.Success(Mapping.Custom([inner], values =>
+            {
+                var person = values.Get(inner);
+                return new Person { Name = "Wrapped " + person.Name, Age = person.Age };
+            }));
+        });
+        Require(wrappedMapper.MapTo<Person>(source) is { Name: "Wrapped Ada", Age: 36 },
+            "explicit next-match dependency resolved through the package");
+
         var collection = Mapping.Collection<int>(new[] { "2", "1", "2" });
         var numbers = mapper.MapTo<int[]>(new Plan(typeof(int[]), collection));
         Require(numbers is not null && numbers.SequenceEqual(new[] { 2, 1, 2 }), "collection factory");
