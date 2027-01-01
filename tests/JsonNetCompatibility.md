@@ -5,11 +5,19 @@ scenario numbers within that group and keep existing IDs stable. Use the ID
 as the NUnit method prefix. Each row specifies an input and observable
 outcome, the reason for checking it, evidence and the next assessment.
 
+## Final assessment
+
+All 14 groups have 41 scenario rows: 1 adapter-specific, 5 intentionally different, 4 missing, 9 partially supported, 22 supported. Classification records actual mapped behavior and explicitly approved differences, not a claim of full Json.NET parity.
+
+Verified local Windows Release: 145 tests passed on net472 and 145 on net10.0, with zero failures and zero skips. The six targeted regression cases for JN06_07 and JN13_02 pass on net10.0; the full suites include them on both targets. Build, formatting, and all three package-consumer examples passed on both targets.
+
+Use the scenario method name to reproduce a case, e.g. `dotnet test Xania.ObjectMapper.sln -c Release --no-build --filter FullyQualifiedName~JN13_02`. The full regression suite verifies baseline cases, paired cases and current public result contracts.
+
 ## Reading the evidence
 
-A dash means classification is pending. Guides and specifications establish
+Guides and specifications establish
 expectations. [Existing mapper tests][baseline] show one side only.
-Assign one of these five statuses once evidence is available.
+Every scenario below carries one of these five classifications; passing characterization tests may document a known gap.
 
 - **Supported** — both implementations satisfy the same assertion on net472 and net10.0.
 - **Partially supported** — evidence identifies both a passing subset and an unmet requirement.
@@ -68,15 +76,15 @@ without implying incremental construction by the buffered adapter.
 | ID | Group and expected outcome | Status | Rationale | Evidence or specification | Follow-up |
 | --- | --- | --- | --- | --- | --- |
 | JN01_01 | Scalar conversion of string `"123"` to Int32 yields `123`. | Supported | Checks numeric parsing from text. | [Paired assertion][pair] | — |
-| JN01_02 | Reject 256 as byte and `"abc"` as Int32. | Supported | Separates overflow from malformed text. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L246), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L339). JsonSerializationException and JsonReaderException respectively vs MappingException wrapping OverflowException and FormatException respectively. See [#5 failures][errors]. | [#23][23] diagnostics |
+| JN01_02 | Reject 256 as byte and `"abc"` as Int32. | Supported | Separates overflow from malformed text. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L266), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L373). JsonSerializationException and JsonReaderException respectively vs MappingException wrapping OverflowException and FormatException respectively. See [#5 failures][errors]. | [#37][37] (closed), root control for [#13][13] |
 | JN01_03 | Parse `"Friday"` as DayOfWeek.Friday and `"00112233-4455-6677-8899-aabbccddeeff"` as the corresponding Guid. | Supported | Checks typed values from names and identifiers. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L20) | — |
-| JN01_04 | Parse `03/04/2026` as 3 April and format back as `03/04/2026` with fr-FR and `dd/MM/yyyy`. | Partially supported | Distinguishes date order from exact output formatting. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L254), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L347). Both parse correctly. Json.NET uses Culture and DateFormatString. MapTo uses ambient fr-FR and returns `03/04/2026 00:00:00`. | [#23][23] |
+| JN01_04 | Parse `03/04/2026` as 3 April and format back as `03/04/2026` with fr-FR and `dd/MM/yyyy`. | Intentionally different | Approved policy: caller supplies formatting and culture; JSON spelling is adapter-specific. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L274), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L381). Both parse correctly. Json.NET uses Culture and DateFormatString. MapTo uses ambient fr-FR and returns `03/04/2026 00:00:00`. | [#23][23] |
 | JN01_05 | Under en-US convert `"true"` to true, `"X"` to char X and -42 to `"-42"`. | Supported | Checks text in both directions. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L29) | — |
 | JN01_06 | Convert 255 to byte, -42 to Int64 and double 1.25 to decimal 1.25. | Supported | Checks in-range narrowing, widening and an exact fraction. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L37) | — |
 | JN01_07 | Parse `"1,25"` as decimal 1.25 under fr-FR. | Supported | Distinguishes decimal and grouping separators. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L46) with Json.NET Culture set to the same fr-FR as the mapper's ambient culture. | — |
-| JN02_01 | For nullable Count initialized to 7, omission preserves 7, zero replaces it and null clears it. Reject missing or null Name under Required.Always. | Partially supported | Distinguishes absence, explicit default, null and requiredness. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L54) for omission and zero. [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L268), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L355) for null and requiredness. Mapper retains 7 on null and accepts both invalid Name inputs. See [#5 defaults][defaults]. | [#13][13], [#23][23] |
+| JN02_01 | For nullable Count initialized to 7, omission preserves 7, zero replaces it and null clears it. Reject missing or null Name under Required.Always. | Partially supported | Distinguishes absence, explicit default, null and requiredness. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L54) for omission and zero. [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L288), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L389) for null and requiredness. Mapper retains 7 on null and accepts both invalid Name inputs. See [#5 defaults][defaults]. | [#13][13], [#23][23] |
 | JN02_02 | Map `"42"` to nullable Int32 42 and root null to null for nullable Int32 and string. | Supported | Checks populated and empty targets that allow null. | [Pair](Xania.ObjectMapper.Tests/ConversionTests.cs#L61), [#5 reference target][baseline] | — |
-| JN02_03 | Reject root null for Int32. | Supported | Guards against silently returning zero. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L283), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L368). JsonSerializationException vs MappingException (formerly NullReferenceException in [#5][baseline]). | [#13][13], [#23][23] diagnostics |
+| JN02_03 | Reject root null for Int32. | Supported | Guards against silently returning zero. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L303), [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L402). JsonSerializationException vs MappingException (formerly NullReferenceException in [#5][baseline]). | [#13][13], [#23][23] diagnostics |
 | JN03_01 | Map object and dictionary inputs with firstName Ada and numeric lastName 42 to FirstName Ada and string LastName `"42"`. | Supported | Checks equivalent member binding and conversion across source shapes. | [Paired inputs](Xania.ObjectMapper.Tests/ConversionTests.cs#L69), [mapper baseline][inputs] | — |
 | JN03_02 | Read and write Ada and the ordered pair Ada, Grace. Reverse the pair and round-trip again. | Supported | Detects lost names, elements and reordering in either direction. | [Paired object and array tests][round] | [#22][22] |
 | JN04_01 | Bind text `"7"` to an immutable record's int constructor argument. Prefer the explicit constructor and retain the optional label `standard` when omitted. | Partially supported | Separates constructor selection from missing argument handling. | [Ticket cases][construction] agree on 7 and `priority` when supplied. Omission yields no mapped object. See audit notes below. | [#13][13], [#23][23] |
@@ -84,27 +92,28 @@ without implying incremental construction by the buffered adapter.
 | JN04_03 | With empty and int constructors available, select the empty one and set Id to 7. | Supported | The constructor marker distinguishes two paths yielding the same Id. | [Paired overloads](Xania.ObjectMapper.Tests/ConversionTests.cs#L100) | — |
 | JN05_01 | Under camel case, set FirstName, a public field, a renamed public property and an explicitly named private property. Preserve ignored and unmarked private values. Read the private values through Summary. | Partially supported | Distinguishes case matching, visibility, aliases and exclusions. | [Profile comparison][construction] agrees on FirstName and the hidden value. See audit notes below. | [#23][23] |
 | JN05_02 | With a snake-case policy, bind dictionary key `first_name` to FirstName and obtain `Ada`. | Missing | The underscore distinguishes a naming policy from case-insensitive matching. | [Profile comparison][construction] gives `Ada` with Json.NET's SnakeCaseNamingStrategy. Default Json.NET and ObjectMapper both retain `initial`. | [#23][23] |
-| JN06_01 | Convert dictionary entry `scores: ["2","1"]` to the sole entry `scores: [2,1]` in a Dictionary of string to IList of int. | Supported | Checks key preservation and nested conversion. | [Json.NET][jsonCollections] and [mapper][mapperCollections] pass on net472 and net10.0. Each full suite passes 135 tests with zero skips. | [#23][23] · [#48](https://github.com/xania/ObjectMapper/issues/48) |
+| JN06_01 | Convert dictionary entry `scores: ["2","1"]` to the sole entry `scores: [2,1]` in a Dictionary of string to IList of int. | Supported | Checks key preservation and nested conversion. | [Json.NET][jsonCollections] and [mapper][mapperCollections] pass on net472 and net10.0. Each full suite passes 135 tests with zero skips. | [#48][48] (closed) |
 | JN06_02 | Append `["2","1","2"]` to a getter-only ICollection of int seeded with 0. Keep the instance and obtain `[0,2,1,2]`. | Supported | Checks identity, conversion, order and duplicates. | [Paired assertions][collections] extend the [#5][5] [append case][append]. | — |
 | JN06_03 | Map nested Owner.Numbers from `["2","1","2"]` to an int array `[2,1,2]`. Replace the initialized array and leave the original `[0]` unchanged. | Supported | Checks nested construction and fixed-size replacement. | [Paired assertions][collections] | — |
 | JN06_04 | Map `["2","1","2"]` to IList of int with contents `[2,1,2]`. | Supported | Checks interface assignment and order. No resizing is required. | [Paired assertions][collections] | — |
-| JN06_05 | Append the same input to a writable IList of int seeded with 0. Keep the instance and obtain `[0,2,1,2]`. | Partially supported | Compares writable and getter-only collection behavior with JN06_02. | [Json.NET][jsonCollections] appends. [Mapper][mapperCollections] replaces with `[2,1,2]` and leaves the old list at `[0]`. | [#23][23] |
-| JN06_06 | Map `["2","1","2"]` to a concrete List of int containing `[2,1,2]`. | Supported | Checks assignability to `List<int>` separately from contents. JN06_04 remains the interface-target control. | [Json.NET][jsonCollections] and [Mapper][mapperCollections] pass. The full Release suite passes 135 tests each on `net472` and `net10.0`, with zero skips. | [#23][23] · [#49](https://github.com/xania/ObjectMapper/issues/49) |
+| JN06_05 | Append the same input to a writable IList of int seeded with 0. Keep the instance and obtain `[0,2,1,2]`. | Intentionally different | Approved default is writable-member replacement; optional explicit reuse remains separate. | [Json.NET][jsonCollections] appends. [Mapper][mapperCollections] replaces with `[2,1,2]` and leaves the old list at `[0]`. | [#23][23] |
+| JN06_06 | Map `["2","1","2"]` to a concrete List of int containing `[2,1,2]`. | Supported | Checks assignability to `List<int>` separately from contents. JN06_04 remains the interface-target control. | [Json.NET][jsonCollections] and [Mapper][mapperCollections] pass. The full Release suite passes 135 tests each on `net472` and `net10.0`, with zero skips. | [#49][49] (closed) |
+| JN06_07 | Reject null at index 1 in Items = ["2",null,"1","2"] for the getter-only integer collection, identifying the index. | Missing | JN06_02 is the valid append control; skipping invalid input changes the element count. | [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L308-L312) reports Items[1]; [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L409-L414) preserves collection identity but skips null, producing [0,2,1,2]. | [#13][13] |
 | JN07_01 | For IAnimal and abstract Animal, map `dog` to Dog named Rex. Reject `unknown`, `cat` and Cat’s assembly-qualified name. | Supported | An assignable subtype still needs explicit approval. | [Paired tests][animals] use a Json.NET converter and a mapper resolver. Both allow only the literal `dog` and never resolve input as a type name. | [#21][21] |
 | JN08_01 | Expect type:x on Plain, member:x on Member and item:y, item:z on Items. | Partially supported | A type rule works across sites. Only Json.NET selects the site overrides. | [Paired markers][composition], [attributes][attrs] | [Site selection](#site-selection) · [#23][23] |
-| JN08_02 | With only the type resolver, map overlapping items `["x", "y"]` to `["type:x", "type:y"]`. | Supported | Preserves item order and multiplicity when an input also appears in a sibling member. | [Type resolver tests][typeResolverTests] pass on net472 and net10.0. Each full suite passes 138 tests with zero skips. | [#23][23] · [#50](https://github.com/xania/ObjectMapper/issues/50) |
-| JN09_01 | A decline yields base:x. A wrapper requests the next mapping once for its own pair and retains local overrides for nested arguments. | Partially supported | Decline and typed dependencies work. An ordinary same-pair dependency yields no value. | [Paired decline and mapper probes][composition], [rules][3] | [Explicit fallback](#explicit-fallback) · [#23][23] |
-| JN10_01 | Choose the first local match before either parent match. Keep the first parent match in the parent and sibling. | Partially supported | Flat order and independent lists work. The engine has no scope hierarchy. | [Paired order and isolation probe][composition], [rules][3] | [Scope lookup](#scope-lookup) · [#23][23] |
+| JN08_02 | With only the type resolver, map overlapping items `["x", "y"]` to `["type:x", "type:y"]`. | Supported | Preserves item order and multiplicity when an input also appears in a sibling member. | [Type resolver tests][typeResolverTests] pass on net472 and net10.0. Each full suite passes 138 tests with zero skips. | [#50][50] (closed) |
+| JN09_01 | A decline yields base:x. A wrapper requests the next mapping once for its own pair and retains local overrides for nested arguments. | Partially supported | Decline and typed dependencies work. An ordinary same-pair dependency yields no value. | [Paired decline and mapper probes][composition], [rules][3] | [Explicit fallback](#explicit-fallback) · [#53][53] |
+| JN10_01 | Choose the first local match before either parent match. Keep the first parent match in the parent and sibling. | Partially supported | Flat order and independent lists work. The engine has no scope hierarchy. | [Paired order and isolation probe][composition], [rules][3] | [Scope lookup](#scope-lookup) · [#52][52] |
 | JN11_01 | Map two links to one child in a single operation. Both must reference the same new child and its parent must be the new root. | Supported | Checks shared references and writable back-references by identity. | [Paired tests][refs] use default MapTo and Json.NET PreserveReferencesHandling.Objects. Extends the [cycle test][cycle] from [#15][15]. | [#21][21] |
-| JN11_02 | On the JN11_01 graph, explicitly ignore loops. Keep both children’s values and omit each Parent edge. | Missing | A caller may need an acyclic result. | [Json.NET test][refs] verifies absent keys with ReferenceLoopHandling.Ignore. MapTo restores Parent and offers no ignore policy. | [#23][23] |
-| JN11_03 | On the same graph, explicitly reject the cycle. | Missing | Callers need to detect a loop without silently dropping an edge. | [Json.NET test][refs] expects JsonSerializationException with ReferenceLoopHandling.Error. MapTo completes JN11_01 and offers no reject policy. | [#23][23] |
-| JN11_04 | Map two distinct anonymous children that compare equal (Value = 7) to the same target type in one operation. Keep them distinct. | Supported | Value equality must not create aliases. | [Paired tests][refs] verify that Default MapTo and Json.NET with PreserveReferencesHandling.Objects both preserve distinct references. | [#23][23] |
+| JN11_02 | On the JN11_01 graph, explicitly ignore loops. Keep both children’s values and omit each Parent edge. | Intentionally different | Approved default preserves cycle identity; optional ignore mode is outside scope. | [Json.NET test][refs] verifies absent keys with ReferenceLoopHandling.Ignore. MapTo restores Parent and offers no ignore policy. | [#23][23] |
+| JN11_03 | On the same graph, explicitly reject the cycle. | Intentionally different | Approved default preserves cycle identity; optional reject mode is outside scope. | [Json.NET test][refs] expects JsonSerializationException with ReferenceLoopHandling.Error. MapTo completes JN11_01 and offers no reject policy. | [#23][23] |
+| JN11_04 | Map two distinct anonymous children that compare equal (Value = 7) to the same target type in one operation. Keep them distinct. | Supported | Value equality must not create aliases. | [Paired tests][refs] verify that Default MapTo and Json.NET with PreserveReferencesHandling.Objects both preserve distinct references. | [#51][51] (closed); preserve [#15][15] cycle regression |
 | JN12_01 | Capture extra = keep, emit it at the top level, omit disabled Detail (JN12_03) and invoke the post-read callback once with Name = Ada. | Missing | Checks retention and callback timing independently of ordinary binding. | [Characterization][round]. Json.NET fills JsonExtensionData and invokes OnDeserialized once. MapTo binds Ada, leaves Extras empty and makes zero calls. The wire projection emits only Name. | [#23][23] capture and hooks |
 | JN12_02 | With no extension bag, ignore extra by default and reject it under a strict policy. | Partially supported | Distinguishes tolerant binding from schema validation. | [Pair and strict reference][round]. Both retain only Ada. MissingMemberHandling.Error throws JsonSerializationException for the same input. MapTo accepts it and exposes no equivalent strict setting. | [#23][23] unknown keys |
 | JN12_03 | Write Detail when Enabled is true and omit it when false. | Partially supported | Checks both branches of a source predicate. | [Pair and characterization][round]. Both emit visible. Json.NET honors ShouldSerializeDetail and emits {} when disabled. MapTo copies hidden into the wire object. | [#18][18], [#23][23] selection |
 | JN13_01 | Populate an existing Person named Old Lovelace with only FirstName Ada. The supplied instance must become Ada Lovelace. | Missing | Checks in-place update and retention of omitted members. | [Json.NET PopulateObject][populate] changes the supplied person. [MapTo][mapTo] accepts a source and target type only. There is no destination argument for this operation. | [#23][23] |
-| JN13_02 | Reject invalid integer text in child.age and identify the failing member in the diagnostic. | — | Makes nested validation failures actionable. | [Settings][settings], [mapper failures][errors] | [#23][23] |
-| JN13_03 | Set only Child.FirstName to Ada on an initialized writable child named Old Lovelace. Keep the child and its last name. | Partially supported | Distinguishes nested reuse from creating a new child. | [Json.NET][populate] reuses the child. [Mapper][mapperCollections] creates Ada with a null last name and leaves Old Lovelace unchanged. | [#23][23] |
+| JN13_02 | Reject invalid integer text in child.age and identify the failing member in the diagnostic. | Partially supported | Valid nested text maps; invalid text retains its conversion cause but omits the nested member path. | [Shared valid case](Xania.ObjectMapper.Tests/ConversionTests.cs#L198-L201), [Json.NET](Xania.ObjectMapper.Tests/ConversionTests.cs#L315-L319) reports child.age; [mapper](Xania.ObjectMapper.Tests/ConversionTests.cs#L417-L424) throws MappingException wrapping FormatException without child.age. | [#13][13], with [#37][37] closed |
+| JN13_03 | Set only Child.FirstName to Ada on an initialized writable child named Old Lovelace. Keep the child and its last name. | Intentionally different | Approved default replaces writable members; explicit reuse remains separate. | [Json.NET][populate] reuses the child. [Mapper][mapperCollections] creates Ada with a null last name and leaves Old Lovelace unchanged. | [#23][23] |
 | JN13_04 | For a new product with no public constructor, invoke a configured factory once and set Id to int 7 from text. | Supported | Counts calls separately from checking the typed result. | [DefaultCreator and Mapping.Custom][construction] each call the factory once. Existing instances are tracked in JN13_01 and JN13_03. | [API review][12] |
 | JN14_01 | Stream a"b followed by end in an array. Escape the quote and recover both strings in order. | Adapter-specific | Token boundaries, escaping and stream reads and writes belong to transport. | [JsonTextWriter and JsonTextReader test][round] checks encoded text through end of input. | [#22][22] |
 
@@ -199,11 +208,53 @@ in the operation cache. The full Release suites, including JN11_01, JN11_04,
 the original cycle regression from [#15][15], and deferred dependency
 resolution, each passed 139 tests with zero skips on `net472` and `net10.0`.
 
+## Follow-up reconciliation
+
+Seven previously published follow-ups remain the sources of truth. Closed
+dependencies do not block this assessment; open implementation work is tracked
+separately rather than required for closing the inventory.
+
+| Scenario | Existing issue | Disposition |
+| --- | --- | --- |
+| JN06_01 | [#48][48] | Closed: dictionary target test passes. |
+| JN06_06 | [#49][49] | Closed: concrete list test passes. |
+| JN08_02 | [#50][50] | Closed: repeated inputs test passes. |
+| JN11_04 | [#51][51] | Closed: distinct reference identity test passes; retain #15 cycle regression. |
+| JN10_01 | [#52][52] | Open: hierarchical scope lookup. #39 is closed. |
+| JN09_01 | [#53][53] | Open: explicit next-match fallback, depends on open #52; #39 is closed. |
+| JN13_02, JN06_07, JN01_02 control | [#13][13] | Open: failure locations and cause. #37 is closed. |
+
+No new duplicate issue is needed. #38 and #39 are closed; #48–#51 are
+closed and no longer represent missing functionality. #40–#42 concern the
+public API and migration, not the outstanding behavior gaps.
+
+### Approved design outcomes
+
+The owner approved these decisions in [#23][23]. They supersede older
+proposed parity requirements without claiming implementation of optional policies.
+
+- **Date formatting (JN01_04):** caller supplies explicit formatting and culture; wire formatting belongs to the adapter.
+- **Optional arguments (JN04_01):** omitted values use the declared default; explicit null is distinct. Coordinate with #13.
+- **Member selection (JN05_01–02):** suitable public members by default; opt in private members; explicit names/exclusions trump general naming rules.
+- **Site selection (JN08_01):** explicit member or collection/item rules take precedence at that site; other dependencies resolve in the requesting scope. Follow #52, keeping JN08_02 as a separate regression.
+- **Writable reuse (JN06_05, JN13_03):** default replacement; explicit reuse/append is separate. Preserve getter-only append and fixed-size collection behavior.
+- **Caller-owned destination (JN13_01):** distinct explicit population operation; omitted members unchanged and selected conversions validated before applying updates. No shared mutable state or implicit mutation in Map.
+- **Identity (JN11_01–04):** preserve circular/shared references and distinct source instances by default. Ignore/reject loop modes are outside required engine scope.
+- **Extension data (JN12_01):** ignore unmatched input by default, optionally capture into an explicitly designated dictionary. Transport handles wire flattening.
+- **Validation (JN02_01, JN12_02):** explicit required members and opt-in unknown-key rejection, tolerant binding otherwise; identify the offending member and preserve failure/decline.
+- **Post-construction (JN12_01/JN13_04):** use ordinary function composition after mapping; no automatic engine lifecycle hook.
+
+### Unresolved details outside the implementation hierarchy
+
+Source-dependent member predicates (JN12_03), and the interaction between
+strict unknown-key validation and an explicitly designated extension-data
+dictionary, remain design questions. They do not block completion of the assessment.
+
 [pair]: Xania.ObjectMapper.Tests/ConversionTests.cs#L9
 [collections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L129-L154
-[jsonCollections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L187-L211
-[populate]: Xania.ObjectMapper.Tests/ConversionTests.cs#L213-L232
-[mapperCollections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L291-L326
+[jsonCollections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L207-L231
+[populate]: Xania.ObjectMapper.Tests/ConversionTests.cs#L233-L252
+[mapperCollections]: Xania.ObjectMapper.Tests/ConversionTests.cs#L325-L360
 [mapTo]: ../src/Xania.ObjectMapper/ObjectMapperExtensions.cs
 [round]: Xania.ObjectMapper.Tests/JsonRoundTripTests.cs
 [16]: https://github.com/xania/ObjectMapper/issues/16
@@ -236,3 +287,16 @@ resolution, each passed 139 tests with zero skips on `net472` and `net10.0`.
 [construction]: Xania.ObjectMapper.Tests/ConstructionTests.cs
 [animals]: Xania.ObjectMapper.Tests/PolymorphismTests.cs
 [refs]: Xania.ObjectMapper.Tests/ReferenceTests.cs
+
+[37]: https://github.com/xania/ObjectMapper/issues/37
+[38]: https://github.com/xania/ObjectMapper/issues/38
+[39]: https://github.com/xania/ObjectMapper/issues/39
+[40]: https://github.com/xania/ObjectMapper/issues/40
+[41]: https://github.com/xania/ObjectMapper/issues/41
+[42]: https://github.com/xania/ObjectMapper/issues/42
+[48]: https://github.com/xania/ObjectMapper/issues/48
+[49]: https://github.com/xania/ObjectMapper/issues/49
+[50]: https://github.com/xania/ObjectMapper/issues/50
+[51]: https://github.com/xania/ObjectMapper/issues/51
+[52]: https://github.com/xania/ObjectMapper/issues/52
+[53]: https://github.com/xania/ObjectMapper/issues/53

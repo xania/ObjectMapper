@@ -180,6 +180,26 @@ namespace Xania.ObjectMapper.Tests
 
         protected static Dictionary<string, string[]> Groups() =>
             new Dictionary<string, string[]> { ["scores"] = new[] { "2", "1" } };
+        protected static object ItemsWithNull() => new { Items = new[] { "2", null, "1", "2" } };
+
+        protected class Family
+        {
+            public Child? Child { get; set; }
+        }
+
+        protected class Child
+        {
+            public int Age { get; set; }
+        }
+
+        protected static object FamilyWithAge(string age) => new { child = new { age } };
+
+        [Test]
+        public void JN13_02_BindsValidNestedIntegerText()
+        {
+            Assert.That(ConvertTo<Family>(FamilyWithAge("7"))?.Child?.Age, Is.EqualTo(7));
+        }
+
     }
 
     public class JsonNetConversionTests : ConversionTests
@@ -284,6 +304,20 @@ namespace Xania.ObjectMapper.Tests
         {
             Assert.Throws<JsonSerializationException>(() => ConvertTo<int>(null));
         }
+        [Test]
+        public void JN06_07_RejectsNullIntegerElementAtItsIndex()
+        {
+            var error = Assert.Throws<JsonSerializationException>(() => ConvertTo<CollectionOwner>(ItemsWithNull()));
+            Assert.That(error?.Path, Is.EqualTo("Items[1]"));
+        }
+
+        [Test]
+        public void JN13_02_ReportsInvalidIntegerAtNestedPath()
+        {
+            var error = Assert.Throws<JsonReaderException>(() => ConvertTo<Family>(FamilyWithAge("abc")));
+            Assert.That(error?.Path, Is.EqualTo("child.age"));
+        }
+
     }
 
     public class ObjectMapperConversionTests : ConversionTests
@@ -371,5 +405,23 @@ namespace Xania.ObjectMapper.Tests
         {
             Assert.Throws<MappingException>(() => ConvertTo<int>(null));
         }
+        [Test]
+        public void JN06_07_SkipsNullIntegerElement()
+        {
+            var result = ConvertRequired<CollectionOwner>(ItemsWithNull());
+            Assert.That(result.Items, Is.SameAs(result.OriginalItems));
+            Assert.That(result.Items, Is.EqualTo(new[] { 0, 2, 1, 2 }));
+        }
+
+        [Test]
+        public void JN13_02_RejectsInvalidIntegerWithoutMemberPath()
+        {
+            var root = Assert.Throws<MappingException>(() => ConvertTo<int>("abc"));
+            var error = Assert.Throws<MappingException>(() => ConvertTo<Family>(FamilyWithAge("abc")));
+            Assert.That(error?.InnerException, Is.TypeOf<FormatException>());
+            Assert.That(error?.InnerException?.Message, Is.EqualTo(root?.InnerException?.Message));
+            Assert.That(error?.Message, Does.Not.Contain("child.age").IgnoreCase);
+        }
+
     }
 }
