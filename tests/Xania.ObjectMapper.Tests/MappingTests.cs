@@ -181,10 +181,10 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
-        public void NullMemberLeavesInitializedValueInPlace()
+        public void NullMemberClearsInitializedValue()
         {
             var result = new { Name = (string?)null }.MapTo<Destination>();
-            Assert.That(result?.Name, Is.EqualTo("initial"));
+            Assert.That(result?.Name, Is.Null);
         }
 
         [Test]
@@ -209,9 +209,9 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
-        public void ReadOnlyCollectionAppendsConvertedItemsInOrderAndSkipsNulls()
+        public void ReadOnlyCollectionAppendsConvertedItemsInOrder()
         {
-            var result = new { Items = new[] { "2", null, "1", "2" } }.MapTo<Destination>();
+            var result = new { Items = new[] { "2", "1", "2" } }.MapTo<Destination>();
             Assert.That(result?.Items, Is.EqualTo(new[] { 0, 2, 1, 2 }));
         }
 

@@ -30,39 +30,64 @@ namespace Xania.ObjectMapper
             Ctor = ctor;
 
             var keyValuePairs = pairs as KeyValuePair<string, object?>[] ?? pairs.ToArray();
-            var propertyMappings =
-                from sourceKvp in keyValuePairs
-                from PropertyDescriptor targetProp in TypeDescriptor.GetProperties(targetType)
-                let excludes = ctor.GetParameters().ToLookup(e => e.Name, StringComparer.InvariantCultureIgnoreCase)
-                where targetProp.Name.Equals(sourceKvp.Key, StringComparison.InvariantCultureIgnoreCase)
-                    && !excludes.Contains(targetProp.Name)
-                select new PropertyDependency(sourceKvp.Value, targetProp);
+            var parameters = ctor.GetParameters();
+            var excludes = parameters.ToLookup(p => p.Name, StringComparer.InvariantCultureIgnoreCase);
+            var selected = SelectProperties(keyValuePairs, targetType).ToArray();
+            var propertyMappings = selected.Where(p => !excludes.Contains(p.Name));
+            PopulateProperties = Array.AsReadOnly(selected.Where(p => !excludes.Contains(p.Name) || !p.Property.IsReadOnly).ToArray());
 
             var parameterMappings =
                 from sourceKvp in keyValuePairs
-                from targetPar in ctor.GetParameters()
-                where targetPar.Name.Equals(sourceKvp.Key, StringComparison.InvariantCultureIgnoreCase)
+                from targetPar in parameters
+                where string.Equals(targetPar.Name, sourceKvp.Key, StringComparison.InvariantCultureIgnoreCase)
                 select new Dependency(targetPar.Name, sourceKvp.Value, targetPar.ParameterType);
 
-            Dependencies = propertyMappings.Cast<IDependency>().Concat(parameterMappings).ToList().AsReadOnly();
+            Dependencies = Array.AsReadOnly(propertyMappings.Cast<IDependency>().Concat(parameterMappings).ToArray());
         }
 
+        internal static IEnumerable<PropertyDependency> SelectProperties(
+            IEnumerable<KeyValuePair<string, object?>> pairs, Type targetType)
+        {
+            var properties = TypeDescriptor.GetProperties(targetType);
+            return from source in pairs
+                   from PropertyDescriptor property in properties
+                   where property.Name.Equals(source.Key, StringComparison.InvariantCultureIgnoreCase)
+                   select new PropertyDependency(source.Value, property, source.Key);
+        }
+
+        internal static IEnumerable<(PropertyDependency Property, object? Value)> PrepareProperties(
+            IEnumerable<IDependency> dependencies, ResolvedValues values)
+        {
+            return dependencies.OfType<PropertyDependency>().Where(p => values.TryGetValue(p.Name, out _))
+                .Select(p => (p, values[p.Name])).ToArray();
+        }
+
+        internal static void ApplyProperties(object instance,
+            IEnumerable<(PropertyDependency Property, object? Value)> updates)
+        {
+            foreach (var update in updates)
+                update.Property.SetValue(instance, update.Value);
+        }
+
+        internal IReadOnlyList<PropertyDependency> PopulateProperties { get; }
         private ConstructorInfo Ctor { get; }
         public IEnumerable<IDependency> Dependencies { get; }
 
         public MappingResult<object?> Create(ResolvedValues values)
         {
-            var parameters = values.GetArguments(Ctor.GetParameters().Select(parameter => parameter.Name));
-            if (parameters == null)
-                return MappingResult<object?>.NoMatch();
-
-            var instance = Ctor.Invoke(parameters);
-            foreach (var p in Dependencies.OfType<PropertyDependency>())
+            var parameters = new List<object?>();
+            foreach (var parameter in Ctor.GetParameters())
             {
-                if (values.TryGetValue(p.Name, out var value))
-                    p.SetValue(instance, value);
+                if (values.TryGetValue(parameter.Name, out var value))
+                    parameters.Add(value);
+                else if (parameter.HasDefaultValue && !Dependencies.Any(d => d.Name.Equals(parameter.Name, StringComparison.InvariantCultureIgnoreCase)))
+                    parameters.Add(parameter.DefaultValue);
+                else
+                    return MappingResult<object?>.NoMatch();
             }
 
+            var instance = Ctor.Invoke(parameters.ToArray());
+            ApplyProperties(instance, PrepareProperties(Dependencies, values));
             return MappingResult<object?>.Success(instance);
         }
     }

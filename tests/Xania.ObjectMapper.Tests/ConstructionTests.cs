@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -47,10 +47,31 @@ namespace Xania.ObjectMapper.Tests
         {
             var type = typeof(Ticket);
             var id = new Dependency<int>("id", source["id"]);
-            source.TryGetValue("label", out var labelSource);
-            var label = new Dependency<string>("label", labelSource);
-            var mapping = Mapping.Custom([id, label], values => new Ticket(values.Get(id), values.Get(label)));
+            var mapping = source.TryGetValue("label", out var labelSource)
+                ? CreateExplicitLabelMapping(id, labelSource)
+                : Mapping.Custom([id], values => new Ticket(values.Get(id)));
             return new Mapper(new Registration(source, type, mapping)).MapTo<Ticket>(source);
+        }
+
+        private static IMapping CreateExplicitLabelMapping(Dependency<int> id, object? labelSource)
+        {
+            var label = new Dependency<string?>("label", labelSource);
+            return Mapping.Custom([id, label], values => new Ticket(values.Get(id), values.Get(label)));
+        }
+
+        private sealed class OptionalTicket(int id, string? label = "standard")
+        {
+            public int Id { get; } = id;
+            public string? Label { get; } = label;
+        }
+
+        [Test]
+        public void InferredConstructorDistinguishesOmittedOptionalArgumentFromExplicitNull()
+        {
+            var source = new Dictionary<string, object?> { ["id"] = "7" };
+            Assert.That(source.MapTo<OptionalTicket>()?.Label, Is.EqualTo("standard"));
+            source["label"] = null;
+            Assert.That(source.MapTo<OptionalTicket>()?.Label, Is.Null);
         }
 
         [Test]
@@ -72,11 +93,16 @@ namespace Xania.ObjectMapper.Tests
         }
 
         [Test]
-        public void JN04_01_OmittedOptionalArgumentProducesNoMapping()
+        public void JN04_01_OmittedOptionalArgumentUsesDefaultAndExplicitNullClears()
         {
-            var error = Assert.Throws<MappingException>(() => MapTicket(new Dictionary<string, object?> { ["id"] = "7" }));
-            Assert.That(error?.TargetType, Is.EqualTo(typeof(Ticket)));
-            Assert.That(error?.InnerException, Is.Null);
+            var source = new Dictionary<string, object?> { ["id"] = "7" };
+            Assert.That(MapTicket(source)?.Label, Is.EqualTo("standard"));
+            source["label"] = null;
+            Assert.That(MapTicket(source)?.Label, Is.Null);
+            source["id"] = null;
+            var error = Assert.Throws<MappingException>(() => MapTicket(source));
+            Assert.That(error?.Path, Is.EqualTo("id"));
+            Assert.That(error?.InnerException, Is.TypeOf<InvalidCastException>());
         }
 
         private sealed class Profile

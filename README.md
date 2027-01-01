@@ -92,8 +92,16 @@ The script runs `dotnet pack` in Release and writes
 [package readme](src/Xania.ObjectMapper/README.md), then restores each
 [consumer](tests/PackageConsumer/Program.cs) from that feed alone into an
 empty package folder. It compares the package and DLL hashes and runs the
-example on each runtime listed above for your platform. Each successful run
-prints `Mapped Ada, age 36.`
+consumer on each runtime listed above for your platform. The consumer checks
+mapping results, convenience methods, resolver registration, dependency
+declarations and mapping factories.
+
+The package check also compares the packed assembly against the
+[public API baseline](tests/PublicApi.txt), derived from the approved #40 audit.
+CI fails on added or removed signatures. A signature change reports both the
+old and new signatures. For an approved API change, generate the candidate
+baseline from the packed DLL with `tests/Get-PublicApi.ps1 -AssemblyPath <path>`
+and review its diff before updating the checked-in file.
 
 CI retains the verified packages as workflow artifacts. Neither the script
 nor CI publishes to NuGet.org.
@@ -118,5 +126,17 @@ failure. A null source succeeds for reference and nullable targets and
 fails for non-nullable value types. Both `MapTo` forms return the successful
 value or throw `MappingException`. See the [migration notes](tests/MappingBaseline.md#entry-point-changes-in-37).
 
+Use `Mapper.Default.Populate(source, destination)` to update an existing
+object and receive a `MappingResult` for that instance. Only selected members
+are updated. A configured `ObjectMapping` supplies the member selection.
+A selected custom mapping without an `ObjectMapping` member plan yields
+`NoMatch` for Populate. A selected null clears a nullable or reference member, and a
+conversion failure leaves the existing destination untouched. Exceptions
+from property setters can still occur after earlier assignments.
+`MappingException.Path` identifies the failing input member or collection
+element. It is empty for a failure at the root.
+
+
+See the [public API audit and migration notes](tests/MappingBaseline.md#public-api-audit-in-40).
 See the [supported API and migration guide](MIGRATION.md) for resolver setup,
 breaking changes, and before-and-after examples.
