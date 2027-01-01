@@ -13,6 +13,7 @@ Xania.ObjectMapper.Mapper | public .ctor(params Xania.ObjectMapper.IMappingResol
 Xania.ObjectMapper.Mapper | public CreateScope(params Xania.ObjectMapper.IMappingResolver[] resolvers) -> Xania.ObjectMapper.Mapper
 Xania.ObjectMapper.Mapper | public Map(System.Object? obj, System.Type targetType) -> Xania.ObjectMapper.MappingResult<System.Object?>
 Xania.ObjectMapper.Mapper | public Map<T>(System.Object? obj) -> Xania.ObjectMapper.MappingResult<T?>
+Xania.ObjectMapper.Mapper | public Populate<T [ReferenceTypeConstraint; nullable=1]>(System.Object source, T destination) -> Xania.ObjectMapper.MappingResult<T>
 Xania.ObjectMapper.Mapper | public static FromResolvers(params System.Func<System.Object, System.Type, Xania.ObjectMapper.MappingResult<Xania.ObjectMapper.IMapping>>[] resolvers) -> Xania.ObjectMapper.Mapper
 Xania.ObjectMapper.Mapper | public static property Default get_Default() -> Xania.ObjectMapper.Mapper
 Xania.ObjectMapper.Mapping | public static Collection(System.Collections.IEnumerable items, System.Type elementType) -> Xania.ObjectMapper.IMapping
@@ -22,6 +23,8 @@ Xania.ObjectMapper.Mapping | public static Custom<T>(System.Collections.Generic.
 Xania.ObjectMapper.Mapping | public static Object(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, System.Object?>> members, System.Type targetType) -> Xania.ObjectMapper.IMapping
 Xania.ObjectMapper.Mapping | public static Object<T>(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, System.Object?>> members) -> Xania.ObjectMapper.IMapping
 Xania.ObjectMapper.MappingException | public .ctor(System.Type? sourceType, System.Type targetType, System.String message, System.Exception? innerException = null)
+Xania.ObjectMapper.MappingException | public property Path get_Path() -> System.String
+Xania.ObjectMapper.MappingException | public property Reason get_Reason() -> System.String
 Xania.ObjectMapper.MappingException | public property SourceType get_SourceType() -> System.Type?
 Xania.ObjectMapper.MappingException | public property TargetType get_TargetType() -> System.Type
 Xania.ObjectMapper.MappingResult<T> | public property Error get_Error() -> Xania.ObjectMapper.MappingException?

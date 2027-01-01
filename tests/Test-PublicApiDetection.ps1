@@ -7,6 +7,9 @@ Add-Type -OutputAssembly $assembly -TypeDefinition @'
 #nullable enable
 namespace ApiFixture
 {
+    public class TypeUnconstrained<T> { }
+    public class TypeNotNull<T> where T : notnull { }
+
     public class Contract
     {
         public void Added() { }
@@ -40,6 +43,10 @@ namespace ApiFixture
 '@
 
 $reviewed = @(
+    'class ApiFixture.TypeUnconstrained<T>'
+    'ApiFixture.TypeUnconstrained<T> | public .ctor()'
+    'class ApiFixture.TypeNotNull<T> [T [notnull]]'
+    'ApiFixture.TypeNotNull<T> | public .ctor()'
     'class ApiFixture.Contract'
     'ApiFixture.Contract | public .ctor()'
     'ApiFixture.Contract | public Added() -> System.Void'
@@ -134,6 +141,14 @@ $cases = @(
         Diagnostics = @(
             'Added ApiFixture.Contract | public NestedNullableConstraint<T [System.Collections.Generic.IEnumerable<System.String> nullable=1,2; nullable-oblivious]>() -> System.Void'
             'Removed ApiFixture.Contract | public NestedNullableConstraint<T [System.Collections.Generic.IEnumerable<System.String> nullable=1,1; nullable-oblivious]>() -> System.Void'
+        )
+    }
+    @{
+        Name = 'type-level nullable generic constraint change'
+        Baseline = $reviewed -creplace '^class ApiFixture.TypeNotNull<T> \[T \[notnull\]\]$', 'class ApiFixture.TypeNotNull<T>'
+        Diagnostics = @(
+            'Added class ApiFixture.TypeNotNull<T> [T [notnull]]'
+            'Removed class ApiFixture.TypeNotNull<T>'
         )
     }
     @{
